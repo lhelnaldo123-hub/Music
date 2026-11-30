@@ -9,7 +9,7 @@ const $=s=>document.querySelector(s),
 E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
 AC=window.AudioContext||window.webkitAudioContext,SR=44100,
 /* Lite mode (old phones like itel): on by default for phones with 2 GB RAM or less until the user picks. */
-isLite=()=>{const v=LS('lite',null);return v===null?(navigator.deviceMemory!=null&&navigator.deviceMemory<=2):!!v},
+isLite=()=>{const v=LS('lite',null);return v===null?false:!!v},
 sleep=ms=>new Promise(r=>setTimeout(r,ms)),
 fm=t=>{t=Math.round(t||0);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')},
 kvPut=(id,blob)=>tx('kv','readwrite',k=>k.put({id,blob})),
@@ -190,7 +190,7 @@ const FX={'Clean Studio':{rev:.16,echo:.10,dbl:.28,pres:2,air:1,warm:0},'Warm Ra
 const KEYS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const TB={},EXT={},GUIDE=new Map();
 let P=null,RES=null,BUSY=false,LC=null,LP=[],TUN={};
-const fixP=p=>{if(p){p.vol=p.vol||{beat:80,voc:100};if(p.vol.bk==null)p.vol.bk=60;p.mute=p.mute||{};if(p.solo===undefined)p.solo=null;p.tune=p.tune||0;p.master=p.master||'off'}return p};
+const fixP=p=>{if(p){p.vol=p.vol||{beat:80,voc:100};if(p.vol.bk==null)p.vol.bk=60;p.mute=p.mute||{};if(p.solo===undefined)p.solo=null;p.tune=p.tune||0;p.master=p.master||'clean'}return p};
 const gf=(p,k)=>p.solo?(p.solo===k?1:0):(p.mute&&p.mute[k]?0:1);
 const VB=id=>TUN[id]||TB[id];
 const lc=()=>{LC=LC||new AC();LC.resume&&LC.resume();return LC};
@@ -342,7 +342,7 @@ function loadLame(){return window.lamejs?Promise.resolve(true):new Promise(r=>{c
 async function mp3Async(buf,onProg,lite){const ch=lite?1:Math.min(2,buf.numberOfChannels),n=buf.length,sr=buf.sampleRate,d=[];
  if(lite&&buf.numberOfChannels>1){const L=buf.getChannelData(0),R=buf.getChannelData(1),m=new Float32Array(n);for(let i=0;i<n;i++)m[i]=(L[i]+R[i])/2;d.push(m)}else for(let c=0;c<ch;c++)d.push(buf.getChannelData(c));
  let pk=0;for(let c=0;c<ch;c++){const a=d[c];for(let i=0;i<n;i++){const x=a[i]<0?-a[i]:a[i];if(x>pk)pk=x}}
- const g=pk>0.0001?Math.min(3,0.97/pk):1,enc=new lamejs.Mp3Encoder(ch,sr,lite?96:192),B=1152*20,out=[];
+ const g=pk>0.0001?Math.min(3,0.97/pk):1,enc=new lamejs.Mp3Encoder(ch,sr,lite?96:320),B=1152*20,out=[];
  const cv=(a,i,e)=>{const o=new Int16Array(e-i);for(let j=i;j<e;j++){const x=Math.max(-1,Math.min(1,a[j]*g));o[j-i]=x<0?x*32768:x*32767}return o};
  for(let i=0;i<n;i+=B){const e=Math.min(n,i+B),m=ch===2?enc.encodeBuffer(cv(d[0],i,e),cv(d[1],i,e)):enc.encodeBuffer(cv(d[0],i,e));
   if(m.length)out.push(new Uint8Array(m));onProg&&onProg(i/n);await new Promise(r=>setTimeout(r,0))}
@@ -488,7 +488,7 @@ function renderLab(){if(BUSY)return;fixP(P);const r=$('#lab');
   <p class="mut">If your voice sounds late against the beat, raise Mic sync (Bluetooth needs more).</p></div>
  <div class="lc"><b>🎭 Voice pitch</b><p class="mut" style="margin:6px 0">Still your voice, just deeper (bass) or higher (girl, chipmunk). Pick one, or pull the slider.</p><div class="chips" style="margin:8px 0">${[[-6,'Deep bass'],[-3,'Deeper'],[0,'Normal'],[3,'Higher'],[5,'Girl'],[8,'Chipmunk']].map(([v,l])=>`<button class="chip${(P.vp||0)===v?' on':''}" data-a="vp" data-v="${v}">${l}</button>`).join('')}</div><div style="display:flex;align-items:center;gap:8px"><input type="range" data-f="vp" min="-12" max="12" step="1" value="${P.vp||0}" style="flex:1;min-width:0"><b style="width:56px;text-align:right;font-size:12px">${(P.vp||0)>0?'+':''}${P.vp||0} st</b></div><button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (15s)</button></div>
  <div class="lc"><b>🎤 Voice tuning (auto-tune)</b><p class="mut" style="margin:6px 0">Pulls your voice into the song's key (${KEYS[B.key||0]} ${B.mode==='M'?'major':'minor'} — change it above). Robotic is the famous auto-tune sound.</p><div class="chips" style="margin:10px 0 0">${[[0,'Off'],[.5,'Light'],[.8,'Medium'],[1,'Robotic']].map(([v,l])=>`<button class="chip${(P.tune||0)===v?' on':''}" data-a="tune" data-v="${v}">${l}</button>`).join('')}</div></div>
-  <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'off')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div></div>
+  <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'clean')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div></div>
   <label class="mut" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" data-lite ${isLite()?'checked':''}> ⚡ Lite mode – much faster song making + smaller file (for old phones). Mastering uses a quick version.</label>
  <button class="lbtn" data-a="prev" style="width:100%;padding:14px;margin-bottom:10px">▶ Preview with my settings (about 15-20s)</button>
  <button class="lbtn pr" data-a="create" style="width:100%;padding:16px;font-size:16px">🎶 Create my song</button>
@@ -657,7 +657,7 @@ function bgMp3(buf,me,base){
     const a=$('#lab audio');if(!BUSY&&(!a||a.paused))renderLab()}
    else if(m.err){w.terminate();upd('')}};
   w.onerror=()=>{w.terminate();upd('')};
-  w.postMessage({src:new URL('lame.min.js',location.href).href,ch,sr:buf.sampleRate,kb:lite?(ch===2?128:96):192,g:buf.__m?1:pk>.0001?Math.min(3,.97/pk):1,d},d.map(a=>a.buffer))
+  w.postMessage({src:new URL('lame.min.js',location.href).href,ch,sr:buf.sampleRate,kb:lite?(ch===2?128:96):320,g:buf.__m?1:pk>.0001?Math.min(3,.97/pk):1,d},d.map(a=>a.buffer))
  }catch(e){console.error(e)}}
 
 /* ---- voice pitch: deeper bass voice or higher girl / chipmunk voice, same speed, still YOUR voice ---- */
