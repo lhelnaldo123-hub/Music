@@ -193,7 +193,7 @@ let P=null,RES=null,BUSY=false,LC=null,LP=[],TUN={};
 const fixP=p=>{if(p){p.vol=p.vol||{beat:80,voc:100};if(p.vol.bk==null)p.vol.bk=60;p.mute=p.mute||{};if(p.solo===undefined)p.solo=null;p.tune=p.tune||0;p.master=p.master||'clean'}return p};
 const gf=(p,k)=>p.solo?(p.solo===k?1:0):(p.mute&&p.mute[k]?0:1);
 const VB=id=>TUN[id]||TB[id];
-const lc=()=>{LC=LC||new AC();LC.resume&&LC.resume();return LC};
+const lc=()=>{if(!LC){try{LC=window.LBRN&&LBRN.on()?new AC({sampleRate:48000}):new AC()}catch(e){LC=new AC()}}LC.resume&&LC.resume();return LC};
 /* ---- floating preview pill: pause / stop a preview from any page ---- */
 let MPK=0,MPP=0;const mpEl=document.createElement('div');mpEl.id='lbMini';mpEl.innerHTML='<span id="lbMiniT">🎧 Preview</span><button id="lbMiniP" aria-label="Pause">⏸</button><button id="lbMiniX" aria-label="Stop">✕</button>';document.body.appendChild(mpEl);
 const mpShow=(k,t)=>{MPK=k;MPP=0;mpEl.querySelector('#lbMiniT').textContent=t;mpEl.querySelector('#lbMiniP').textContent='⏸';mpEl.classList.add('on')};
@@ -361,11 +361,12 @@ async function mkRec(st,ctx){
   node=new AudioWorkletNode(ctx,'lbraw',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'});
   node.port.onmessage=e=>{if(!on)return;const m=e.data;if(m.t!=null&&startT==null)startT=m.t;ch.push(m.d)}}catch(e){node=null}
  if(!node&&ctx.createScriptProcessor){node=ctx.createScriptProcessor(4096,1,1);node.onaudioprocess=e=>{if(!on||ctx.currentTime<t0)return;if(startT==null)startT=ctx.currentTime-4096/sr;ch.push(new Float32Array(e.inputBuffer.getChannelData(0)))}}
- if(node){const sil=ctx.createGain();sil.gain.value=0;src.connect(node);node.connect(sil);sil.connect(ctx.destination);
-  return{lat:(ctx.outputLatency||0)+(ctx.baseLatency||0),
+ let rn=null;if(node&&window.LBRN){try{rn=await LBRN.make(ctx)}catch(e){rn=null}}
+ if(node){const sil=ctx.createGain();sil.gain.value=0;if(rn){src.connect(rn);rn.connect(node)}else src.connect(node);node.connect(sil);sil.connect(ctx.destination);
+  return{lat:(ctx.outputLatency||0)+(ctx.baseLatency||0)+(rn?.012:0),
    begin(t){t0=t;ch=[];startT=null;on=true;if(node.port)node.port.postMessage({s:t})},
    async stop(){on=false;if(node.port)node.port.postMessage({s:1e9});let n=0;ch.forEach(x=>n+=x.length);if(!n||startT==null)return{blob:null};const a=new Float32Array(n);let o=0;ch.forEach(x=>{a.set(x,o);o+=x.length});ch=[];return{blob:pcmWav(a,sr),startT}},
-   close(){try{src.disconnect()}catch(e){}try{node.disconnect()}catch(e){}}}}
+   close(){try{src.disconnect()}catch(e){}try{rn&&rn.disconnect()}catch(e){}try{node.disconnect()}catch(e){}}}}
  if(!window.MediaRecorder)throw new Error('norec');
  let mr,c=[];return{lat:0,begin(){startT=ctx.currentTime;c=[];mr=new MediaRecorder(st,{audioBitsPerSecond:256000});mr.ondataavailable=e=>e.data.size&&c.push(e.data);mr.start()},
   stop(){return new Promise(r=>{mr.onstop=()=>r({blob:new Blob(c,{type:mr.mimeType||'audio/webm'}),startT});if(mr.state!=='inactive')mr.stop()})},close(){}}}
@@ -488,7 +489,7 @@ function renderLab(){if(BUSY)return;fixP(P);const r=$('#lab');
   <p class="mut">If your voice sounds late against the beat, raise Mic sync (Bluetooth needs more).</p></div>
  <div class="lc"><b>🎭 Voice pitch</b><p class="mut" style="margin:6px 0">Still your voice, just deeper (bass) or higher (girl, chipmunk). Pick one, or pull the slider.</p><div class="chips" style="margin:8px 0">${[[-6,'Deep bass'],[-3,'Deeper'],[0,'Normal'],[3,'Higher'],[5,'Girl'],[8,'Chipmunk']].map(([v,l])=>`<button class="chip${(P.vp||0)===v?' on':''}" data-a="vp" data-v="${v}">${l}</button>`).join('')}</div><div style="display:flex;align-items:center;gap:8px"><input type="range" data-f="vp" min="-12" max="12" step="1" value="${P.vp||0}" style="flex:1;min-width:0"><b style="width:56px;text-align:right;font-size:12px">${(P.vp||0)>0?'+':''}${P.vp||0} st</b></div><button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (15s)</button></div>
  <div class="lc"><b>🎤 Voice tuning (auto-tune)</b><p class="mut" style="margin:6px 0">Pulls your voice into the song's key (${KEYS[B.key||0]} ${B.mode==='M'?'major':'minor'} — change it above). Robotic is the famous auto-tune sound.</p><div class="chips" style="margin:10px 0 0">${[[0,'Off'],[.5,'Light'],[.8,'Medium'],[1,'Robotic']].map(([v,l])=>`<button class="chip${(P.tune||0)===v?' on':''}" data-a="tune" data-v="${v}">${l}</button>`).join('')}</div></div>
-  <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'clean')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div></div>
+  <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['pro','Pro'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'clean')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div></div>
   <label class="mut" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" data-lite ${isLite()?'checked':''}> ⚡ Lite mode – much faster song making + smaller file (for old phones). Mastering uses a quick version.</label>
  <button class="lbtn" data-a="prev" style="width:100%;padding:14px;margin-bottom:10px">▶ Preview with my settings (about 15-20s)</button>
  <button class="lbtn pr" data-a="create" style="width:100%;padding:16px;font-size:16px">🎶 Create my song</button>
@@ -578,7 +579,8 @@ async function tuneBuf(buf,key,mode,amt,onProg){
 const MAS={
  clean:{lo:1,mud:-1.5,pres:.8,hi:1,th:-22,ra:2.2,lufs:-15,drive:0},
  warm:{lo:3,mud:-1,pres:0,hi:-1.5,th:-22,ra:2.5,lufs:-14,drive:.15},
- loud:{lo:2,mud:-1.5,pres:1.5,hi:1.5,th:-26,ra:3.5,lufs:-10.5,drive:.35}};
+ loud:{lo:2,mud:-1.5,pres:1.5,hi:1.5,th:-26,ra:3.5,lufs:-10.5,drive:.35},
+ pro:{lo:2,mud:-2.5,pres:1.2,hi:1.5,th:-24,ra:3,lufs:-12,drive:.2}};
 const CEIL=.891; /* -1 dB peak ceiling: safe for MP3 and phone speakers */
 /* loudness (approx. LUFS: K-weighting, 400 ms blocks, silence gated) */
 const bqc=(t,f,sr,g,Q)=>{const w=2*Math.PI*f/sr,cs=Math.cos(w),sn=Math.sin(w);let b0,b1,b2,a0,a1,a2;
