@@ -488,7 +488,7 @@ function renderLab(){if(BUSY)return;fixP(P);const r=$('#lab');
   <div class="fx"><span>Mic sync</span><input type="range" data-f="sy" min="0" max="400" step="10" value="${P.sync}"><b>${P.sync}ms</b></div>
   <p class="mut">If your voice sounds late against the beat, raise Mic sync (Bluetooth needs more).</p></div>
  <div class="lc"><b>🎭 Voice pitch</b><p class="mut" style="margin:6px 0">Still your voice, just deeper (bass) or higher (girl, chipmunk). Pick one, or pull the slider.</p><div class="chips" style="margin:8px 0">${[[-6,'Deep bass'],[-3,'Deeper'],[0,'Normal'],[3,'Higher'],[5,'Girl'],[8,'Chipmunk']].map(([v,l])=>`<button class="chip${(P.vp||0)===v?' on':''}" data-a="vp" data-v="${v}">${l}</button>`).join('')}</div><div style="display:flex;align-items:center;gap:8px"><input type="range" data-f="vp" min="-12" max="12" step="1" value="${P.vp||0}" style="flex:1;min-width:0"><b style="width:56px;text-align:right;font-size:12px">${(P.vp||0)>0?'+':''}${P.vp||0} st</b></div><button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (15s)</button></div>
- <div class="lc"><b>🎤 Voice tuning (auto-tune)</b><p class="mut" style="margin:6px 0">Pulls your voice into the song's key (${KEYS[B.key||0]} ${B.mode==='M'?'major':'minor'} — change it above). Robotic is the famous auto-tune sound.</p><div class="chips" style="margin:10px 0 0">${[[0,'Off'],[.5,'Light'],[.8,'Medium'],[1,'Robotic']].map(([v,l])=>`<button class="chip${(P.tune||0)===v?' on':''}" data-a="tune" data-v="${v}">${l}</button>`).join('')}</div></div>
+ <div class="lc"><b>🎤 Voice tuning (auto-tune)</b><p class="mut" style="margin:6px 0">Pulls your voice into the song's key (${KEYS[B.key||0]} ${B.mode==='M'?'major':'minor'} — change it above). Natural fixes only off notes and keeps your style. Studio is firmer. Hard is the famous robotic auto-tune sound.</p><div class="chips" style="margin:10px 0 0">${[[0,'Off'],[.5,'Natural'],[.8,'Studio'],[1,'Hard']].map(([v,l])=>`<button class="chip${(P.tune||0)===v?' on':''}" data-a="tune" data-v="${v}">${l}</button>`).join('')}</div></div>
   <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['pro','Pro'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'clean')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div></div>
   <label class="mut" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" data-lite ${isLite()?'checked':''}> ⚡ Lite mode – much faster song making + smaller file (for old phones). Mastering uses a quick version.</label>
  <button class="lbtn" data-a="prev" style="width:100%;padding:14px;margin-bottom:10px">▶ Preview with my settings (about 15-20s)</button>
@@ -550,7 +550,29 @@ async function act(a,i,v){i=+i;
  else if(a==='resSh'){try{const f=new File([RES.blob],RES.name,{type:RES.blob.type});if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:P.name});else toast('Sharing not supported here — use Download')}catch(e){}}}
 /* ---- auto-tune: finds the pitch of your voice and nudges it to the nearest note of the song's key ---- */
 const SCALE={m:[0,2,3,5,7,8,10],M:[0,2,4,5,7,9,11]};
+/* ---- auto-tune v2: Song Lab now uses the same engine as the Recorder (lb-tune.js: YIN pitch detection + TD-PSOLA,
+   formants kept, vibrato kept). P.tune keeps its old numbers so saved projects still open: .5 Natural, .8 Studio, 1 Hard.
+   If lb-tune.js is missing or fails, the old tuner below runs instead, so a song is never lost. ---- */
+const TUNE_MODES={.5:{strength:.6,tol:15,retuneMs:80,transMs:60,vib:1,human:.3},
+ .8:{strength:.85,tol:5,retuneMs:35,transMs:40,vib:.7,human:.25},
+ 1:{strength:1,tol:0,retuneMs:5,transMs:0,vib:0,human:0}};
 async function tuneBuf(buf,key,mode,amt,onProg){
+ const T=window.LBTUNE;
+ if(T&&T.analyze&&T.psola){
+  try{
+   const n=buf.length,sr=buf.sampleRate,nc=buf.numberOfChannels,chs=[];for(let k=0;k<nc;k++)chs.push(buf.getChannelData(k));
+   const mono=new Float32Array(n);for(let i=0;i<n;i++){let a=0;for(let k=0;k<nc;k++)a+=chs[k][i];mono[i]=a/nc}
+   const M=TUNE_MODES[amt]||TUNE_MODES[amt>=1?1:amt>=.8?.8:.5],P={root:((key%12)+12)%12,scale:mode==='M'?'Major':'Minor'};
+   Object.assign(P,M);
+   const det=await T.analyze(mono,sr,{onP:f=>onProg&&onProg(f*.45)}),notes=T.segment(det),pl=T.plan(det,notes,P);
+   const nb=new OfflineAudioContext(nc,n,sr).createBuffer(nc,n,sr);
+   for(let k=0;k<nc;k++){
+    const y=await T.psola(chs[k],sr,det,pl.shift,{onP:f=>onProg&&onProg(.45+(k+f)/nc*.55)});
+    nb.copyToChannel(y,k)}
+   onProg&&onProg(1);return nb
+  }catch(e){console.warn('LB tune v2 failed, using the old tuner',e)}}
+ return tuneBufOld(buf,key,mode,amt,onProg)}
+async function tuneBufOld(buf,key,mode,amt,onProg){
  const n=buf.length,sr=buf.sampleRate,c0=buf.getChannelData(0),c1=buf.numberOfChannels>1?buf.getChannelData(1):c0,x=new Float32Array(n);
  for(let i=0;i<n;i++)x[i]=(c0[i]+c1[i])*.5;
  const m=n>>1,d=new Float32Array(m);for(let i=0;i<m;i++)d[i]=(x[2*i]+x[2*i+1])*.5;
