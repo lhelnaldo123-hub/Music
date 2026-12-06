@@ -259,7 +259,7 @@ function mst(oc,fadeEnd,soft){/* soft = uploaded beat: no compressor at all, the
 /* An uploaded beat is already a finished, mastered track: keep it full quality (stereo, 44.1 kHz), no hiss filters, only a light glue compressor. */
 const renderWin=(p,t0,t1)=>{const ext=p.beat&&p.beat.kind==='ext',lt=isLite()&&!ext,rs=lt?32000:SR,oc=new OfflineAudioContext(lt?1:2,Math.max(1,Math.ceil((t1-t0)*rs)),rs);if(ext)oc.createGain();sched(oc,mst(oc,0,ext),p,t0,t1);return oc.startRendering()};
 async function loadExt(B,must){if(EXT[B.id])return;let blob;try{
- if(B.from==='lib'){const r=await tx('blobs','readonly',b=>b.get(B.sid));blob=r&&r.blob}else{const r=await kvGet('beat_'+B.id);blob=r&&r.blob}
+ if(B.from==='lib'){const r=await blobGet(B.sid);blob=r&&r.blob}else{const r=await kvGet('beat_'+B.id);blob=r&&r.blob}
  if(!blob)throw new Error('beat missing');EXT[B.id]=await dec(await blob.arrayBuffer())}catch(e){if(must)throw e}}
 async function ensureBeat(p){const B=p.beat;if(B.kind==='ext')await loadExt(B,true);for(const sc of p.sections)if(sc.x)await loadExt(sc.x,false)}
 async function takeBuf(id){if(TB[id])return TB[id];const r=await kvGet('take_'+id);if(!r)return null;return TB[id]=await dec(await r.blob.arrayBuffer())}
@@ -422,7 +422,7 @@ function beatSheet(tg){const w=document.createElement('div');const TBS=tg==null?
   else if(tab===2){b.innerHTML='<input id="bq" placeholder="Filter your songs…"><div id="bl"></div>';
    const fl=()=>{const q=b.querySelector('#bq').value.toLowerCase(),l=S.songs.filter(s=>(s.title+s.artist).toLowerCase().includes(q)).slice(0,40);
     b.querySelector('#bl').innerHTML=l.map(s=>`<div class="row"><div class="si"><b>${E(s.title)}</b><small>${E(s.artist)} · ${fm(s.dur)}</small></div><button class="lbtn" data-s="${s.id}">Use</button></div>`).join('')||'<div class="empty">No songs yet</div>';
-    b.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{const s=S.songs.find(z=>z.id===x.dataset.s);useExt({id:'lib_'+s.id,from:'lib',sid:s.id,name:s.title},async()=>(await tx('blobs','readonly',k=>k.get(s.id))).blob)})};
+    b.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{const s=S.songs.find(z=>z.id===x.dataset.s);useExt({id:'lib_'+s.id,from:'lib',sid:s.id,name:s.title},async()=>(await blobGet(s.id)).blob)})};
    b.querySelector('#bq').oninput=fl;fl()}
   else if(tab===3){b.innerHTML='<input id="oq" placeholder="e.g. afrobeat instrumental"><button class="lbtn pr" id="og" style="width:100%">🔎 Search beats online</button><div id="ol"></div>';
    const go=async()=>{const q=b.querySelector('#oq').value.trim()||'type beat',ol=b.querySelector('#ol');ol.innerHTML='<div class="spin"></div>';
@@ -488,6 +488,8 @@ function renderLab(){if(BUSY)return;fixP(P);const r=$('#lab');
   ${P.auto===false?mixRows():'<p class="mut">Auto levels your voice and sets the beat, lead and backing volumes so it sounds like a normal song. Pick Custom to set them yourself.</p>'}
   <div class="fx"><span>Mic sync</span><input type="range" data-f="sy" min="0" max="400" step="10" value="${P.sync}"><b>${P.sync}ms</b></div>
   <p class="mut">If your voice sounds late against the beat, raise Mic sync (Bluetooth needs more).</p></div>
+ ${window.LBVOICE?(()=>{const V=LBVOICE,cur=V.get(P.vc),gs=['Nicer sound','Girl voices','Man voices','Special'];
+  return`<div class="lc"><b>🎤 Voice styles</b><p class="mut" style="margin:6px 0">Change how your voice sounds: a girl, a deep man, a raspy ballad singer, or just cleaner and nicer. Your words and timing stay the same. Pick one, then tap Hear my voice. It changes the sound of YOUR voice. It is not a copy of any real singer.</p><div class="chips" style="margin:8px 0 0"><button class="chip${!cur?' on':''}" data-a="vc" data-v="off">Off</button></div>${gs.map(g=>`<div class="mut" style="margin:10px 0 2px;font-size:12px">${g}</div><div class="chips">${V.LIST.filter(x=>x.g===g).map(x=>`<button class="chip${P.vc===x.id?' on':''}" data-a="vc" data-v="${x.id}">${x.e} ${x.l}</button>`).join('')}</div>`).join('')}${cur?`<p class="mut" style="margin:10px 0 0"><b>${cur.e} ${cur.l}</b> – ${cur.d}</p>`:''}<button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (15s)</button></div>`})():''}
  <div class="lc"><b>🎭 Voice pitch</b><p class="mut" style="margin:6px 0">Still your voice, just deeper (bass) or higher (girl, chipmunk). Pick one, or pull the slider.</p><div class="chips" style="margin:8px 0">${[[-6,'Deep bass'],[-3,'Deeper'],[0,'Normal'],[3,'Higher'],[5,'Girl'],[8,'Chipmunk']].map(([v,l])=>`<button class="chip${(P.vp||0)===v?' on':''}" data-a="vp" data-v="${v}">${l}</button>`).join('')}</div><div style="display:flex;align-items:center;gap:8px"><input type="range" data-f="vp" min="-12" max="12" step="1" value="${P.vp||0}" style="flex:1;min-width:0"><b style="width:56px;text-align:right;font-size:12px">${(P.vp||0)>0?'+':''}${P.vp||0} st</b></div><button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (15s)</button></div>
  <div class="lc"><b>🎤 Voice tuning (auto-tune)</b><p class="mut" style="margin:6px 0">Pulls your voice into the song's key (${KEYS[B.key||0]} ${B.mode==='M'?'major':'minor'} — change it above). Natural fixes only off notes and keeps your style. Studio is firmer. Hard is the famous robotic auto-tune sound.</p><div class="chips" style="margin:10px 0 0">${[[0,'Off'],[.5,'Natural'],[.8,'Studio'],[1,'Hard']].map(([v,l])=>`<button class="chip${(P.tune||0)===v?' on':''}" data-a="tune" data-v="${v}">${l}</button>`).join('')}</div></div>
   <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share. Or pick your genre for a starting point.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['pro','Pro'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'clean')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div>${window.LBMS&&LBMS.GENRES?`<div class="chips" style="margin:8px 0 0">${Object.keys(LBMS.GENRES).map(k=>`<button class="chip${P.master==='g:'+k?' on':''}" data-a="mas" data-v="g:${k}">${LBMS.GENRES[k][0]}</button>`).join('')}</div>`:''}</div>
@@ -523,11 +525,12 @@ async function act(a,i,v){i=+i;
  else if(a==='tune'){P.tune=+v;save();renderLab()}
  else if(a==='prev')await previewMix();
  else if(a==='vp'){P.vp=+v;save();renderLab()}
+ else if(a==='vc'){P.vc=v==='off'?'':v;const c=window.LBVOICE&&LBVOICE.get(P.vc);if(c&&c.fx&&FX[c.fx]){P.fx=c.fx;delete P.fxo}P.vp=0;save();renderLab()}
  else if(a==='vpPrev'){const sec=P.sections.find(x=>tkOf(x));if(!sec)return toast('Record a part first 🎤');toast('Preparing preview…');
   try{const tk=tkOf(sec),b=await takeBuf(tk.id);if(!b)return toast('Could not load your recording');
    const sr=b.sampleRate,i0=Math.floor(Math.min(tk.lead||0,Math.max(0,b.duration-1))*sr),n=Math.min(Math.floor(15*sr),b.length-i0),c=lc().createBuffer(b.numberOfChannels,n,sr);
    for(let k=0;k<b.numberOfChannels;k++)c.copyToChannel(b.getChannelData(k).slice(i0,i0+n),k);
-   const o=P.vp?await shiftBuf(c,P.vp):c,g=takeGain(o);for(let k=0;k<o.numberOfChannels;k++){const d=o.getChannelData(k);for(let i=0;i<d.length;i++)d[i]*=g}
+   const o=await voiceBuf(c),g=takeGain(o);for(let k=0;k<o.numberOfChannels;k++){const d=o.getChannelData(k);for(let i=0;i<d.length;i++)d[i]*=g}
    playBuf(o)}catch(e){console.error(e);toast('Preview failed')}}
  else if(a==='auto'){P.auto=v==='1';save();renderLab()}
  else if(a==='mas'){P.master=v;save();renderLab()}
@@ -691,6 +694,10 @@ function bgMp3(buf,me,base){
   w.postMessage({src:new URL('lame.min.js',location.href).href,ch,sr:buf.sampleRate,kb:lite?(ch===2?128:96):320,g:buf.__m?1:pk>.0001?Math.min(3,.97/pk):1,d},d.map(a=>a.buffer))
  }catch(e){console.error(e)}}
 
+/* ---- voice style (girl, deep man, raspy ballad, polished ...) = pitch + formant + tone from lb-voices.js; falls back to plain pitch ---- */
+async function voiceBuf(b,onProg){
+ if(P.vc&&window.LBVOICE&&LBVOICE.get(P.vc)){try{return await LBVOICE.process(b,P.vc,{extra:P.vp||0,shift:shiftBuf,onProg})}catch(e){console.error('voice style failed, using plain pitch',e)}}
+ return P.vp?await shiftBuf(b,P.vp,onProg):b}
 /* ---- voice pitch: deeper bass voice or higher girl / chipmunk voice, same speed, still YOUR voice ---- */
 async function shiftBuf(b,semi,onProg){
  const r=Math.pow(2,semi/12),n=b.length,sr=b.sampleRate,W=Math.round(sr*.04)&~1,half=W>>1,dd=1-r,o=lc().createBuffer(b.numberOfChannels,n,sr);
@@ -713,7 +720,7 @@ async function previewMix(){const s0=P.sections.find(x=>tkOf(x));if(!s0)return t
    const sr=b.sampleRate,n=Math.min(b.length,Math.ceil((t.lead+sy+sec.bars*bar+2)*sr)),c=lc().createBuffer(b.numberOfChannels,n,sr);
    for(let k=0;k<b.numberOfChannels;k++)c.copyToChannel(b.getChannelData(k).slice(0,n),k);TUN[t.id]=c;
    if(P.tune>0)TUN[t.id]=await tuneBuf(TUN[t.id],P.beat.key||0,P.beat.mode||'m',P.tune);
-   if(P.vp)TUN[t.id]=await shiftBuf(TUN[t.id],P.vp)}
+   if(P.vp||P.vc)TUN[t.id]=await voiceBuf(TUN[t.id])}
   let p2=Object.assign({},P,{sections:[sec]});
   if(P.auto!==false){const tg={};for(const t of ts){const b=VB(t.id);if(b)tg[t.id]=takeGain(b)}p2=Object.assign(p2,{vol:{beat:72,voc:110,bk:55},tg})}
   let buf=await mixProject(p2);TUN={};
@@ -722,14 +729,14 @@ async function previewMix(){const s0=P.sections.find(x=>tkOf(x));if(!s0)return t
 async function create(){fixP(P);if(!P.sections.some(s=>tkOf(s)))return toast('Record at least one part first 🎤');
  stopL();BUSY=true;$('#busy').classList.add('on');const msg=$('#bMsg'),bar=$('#bBar');
  const set=(t,f)=>{const v=Math.max(0,Math.min(100,Math.round(f*100)));msg.textContent=t+' '+v+'%';bar.style.width=v+'%'};
- const tu=P.tune>0,sh=(P.vp||0)!==0,ma=P.master&&P.master!=='off',a0=.08,a1=(tu||sh)?.28:.08,am=tu&&sh?(.08+.28)/2:a1,mixEnd=ma?.6:.65,saveSt=ma?.7:.65;
+ const tu=P.tune>0,sh=!!(P.vp||P.vc),ma=P.master&&P.master!=='off',a0=.08,a1=(tu||sh)?.28:.08,am=tu&&sh?(.08+.28)/2:a1,mixEnd=ma?.6:.65,saveSt=ma?.7:.65;
  set('Preparing your recordings',0);
  try{await ensureBeat(P);
   const all=[...new Set(P.sections.flatMap(s=>[tkOf(s),...(s.bk||[])]).filter(Boolean).map(t=>t.id))],need=all.filter(id=>!TB[id]);let dn=0;
   await Promise.all(need.map(id=>takeBuf(id).then(()=>set('Preparing your recordings',a0*(++dn/need.length)))));
   TUN={};
   if(tu){let k=0;for(const id of all){if(TB[id])TUN[id]=await tuneBuf(TB[id],P.beat.key||0,P.beat.mode||'m',P.tune,f=>set('Tuning your voice',a0+(am-a0)*((k+f)/all.length)));k++}}
-  if(sh){let k=0;const s0=tu?am:a0;for(const id of all){const src=VB(id);if(src)TUN[id]=await shiftBuf(src,P.vp,f=>set('Changing your voice',s0+(a1-s0)*((k+f)/all.length)));k++}}
+  if(sh){let k=0;const s0=tu?am:a0;for(const id of all){const src=VB(id);if(src)TUN[id]=await voiceBuf(src,f=>set('Changing your voice',s0+(a1-s0)*((k+f)/all.length)));k++}}
   let Pm=P;if(P.auto!==false){const tg={};for(const id of all){const b=VB(id);if(b)tg[id]=takeGain(b)}Pm=Object.assign({},P,{vol:{beat:72,voc:110,bk:55},tg})}
   set('Mixing your song',a1);await sleep(30);
   let buf=await mixProject(Pm,f=>set('Mixing your song',a1+(mixEnd-a1)*f)),cmp=null;TUN={};
