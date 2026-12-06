@@ -25,7 +25,7 @@ function applyLook(){
  H.classList.toggle('lb-clean',clean);H.classList.toggle('lb-bubble',S.set.miniStyle==='bubble');
  if(clean){
   const ac=(getComputedStyle(H).getPropertyValue('--ac')||'#1de9c6').trim();
-  r.setProperty('--bg','#f4f5f7');r.setProperty('--bgg','none');r.setProperty('--card','#fff');r.setProperty('--mut','#6b7280');
+  r.setProperty('--bg','#f4f5f7');r.setProperty('--bgg','none');r.setProperty('--card','#fff');r.setProperty('--mut','#465061');
   r.setProperty('--acd','color-mix(in srgb,'+ac+' 62%,#000)');const tc=Q('#tc');if(tc)tc.content='#f4f5f7'}
  else['--card','--mut','--acd'].forEach(k=>r.removeProperty(k));
  bubUpdate()}
@@ -59,12 +59,14 @@ function bubUpdate(){
  if(k!==bKey){bKey=k;const cv=B.querySelector('.cv2');cv.style.backgroundImage=a?'url('+a+')':grad(s);cv.innerHTML=(a?'':'♫')+'<b>▶</b>'}
  const pl=!!(au&&au.src&&!au.paused);B.classList.toggle('pa',!pl);B.querySelector('[data-a=play]').textContent=pl?'⏸':'▶';
  if(!dr)place()}
+/* a tap on the bubble must never also tap what is under it (the song row, the player buttons…): ignore clicks for a moment after any bubble touch */
+let ghost=0;document.addEventListener('click',e=>{if(Date.now()<ghost){e.stopPropagation();e.preventDefault()}},true);
 let dr=null;
 B.addEventListener('pointerdown',e=>{dr={x:e.clientX,y:e.clientY,r:B.getBoundingClientRect(),moved:false,b:e.target.closest('button')};try{B.setPointerCapture(e.pointerId)}catch(_){}});
 B.addEventListener('pointermove',e=>{if(!dr)return;const dx=e.clientX-dr.x,dy=e.clientY-dr.y;
  if(!dr.moved){if(Math.hypot(dx,dy)<9)return;dr.moved=true;B.style.transition='none'}
  B.style.right='auto';B.style.left=Math.max(0,Math.min(innerWidth-dr.r.width,dr.r.left+dx))+'px';B.style.top=Math.max(4,Math.min(innerHeight-64,dr.r.top+dy))+'px'});
-B.addEventListener('pointerup',e=>{const d=dr;dr=null;if(!d)return;
+B.addEventListener('pointerup',e=>{const d=dr;dr=null;if(!d)return;ghost=Date.now()+700;try{e.preventDefault()}catch(_){}
  if(d.moved){const r=B.getBoundingClientRect(),mid=r.left+r.width/2;BP={side:mid<innerWidth/2?'l':'r',y:r.top/innerHeight};SV('bub',BP);
   B.style.transition='left .2s ease';B.style.left=(BP.side==='l'?8:innerWidth-8-r.width)+'px';setTimeout(()=>{B.style.transition='';place()},230);return}
  if(d.b){const a=d.b.dataset.a;if(a==='prev')prev();else if(a==='next')next();else if(a==='play')toggle();else if(a==='open'){openFull();setOpen(false);return}setOpen(true)}
@@ -231,9 +233,27 @@ function setXY(x,y){
 function applyPos(){if(POS&&isFinite(POS.x)&&isFinite(POS.y))setXY(POS.x,POS.y)}
 function icon(){mvP.textContent=playing?'⏸':'▶'}
 
+/* ---- Android app: tell the phone a video is playing, so it keeps going outside the app and the floating bubble shows (same as songs) ---- */
+const NP=window.lbNP;let vpos=0,vdur=0,lastPush=0,keepBg=false;
+const vActive=()=>vid.classList.contains('on')&&!!$('#vIf');
+function vPush(force){
+ if(!NP||!vActive())return;const t=Date.now();if(!force&&t-lastPush<4000)return;lastPush=t;
+ const f=$('#vIf'),m=((f&&f.src||'').match(/embed\/([\w-]{11})/)||[])[1]||'';
+ try{NP.M.setNowPlaying({id:'v:'+m,title:($('#vT')&&$('#vT').textContent)||'Video',artist:'Music video',album:'',playing:playing,pos:Math.round(vpos*1000),dur:Math.round(vdur*1000),speed:1})}catch(e){}}
+window.LBVid={
+ active:()=>vActive()&&playing,
+ act:a=>{
+  let mine=false;try{mine=vActive()&&(playing||au.paused)}catch(e){}
+  if(!mine)return false;
+  if(a==='play'&&!playing){playing=true;send('playVideo');icon();vPush(true)}
+  else if(a==='pause'&&playing){keepBg=false;playing=false;send('pauseVideo');icon();vPush(true)}
+  else if(a==='next'){const n=$('#vNext');if(n){n.click();userAct=0}}
+  return true}
+};
+
 function minimize(){vid.classList.add('mini');vid.style.cssText='';title();icon();requestAnimationFrame(applyPos)}
 function expand(){vid.classList.remove('mini');vid.style.cssText=''}
-function closeMini(){send('pauseVideo');vid.classList.remove('mini','on');vid.style.cssText='';vF.innerHTML=''}
+function closeMini(){send('pauseVideo');vid.classList.remove('mini','on');vid.style.cssText='';vF.innerHTML='';playing=false;if(NP)NP.push()}
 
 /* ⌄ and the phone's back button both click #vX: shrink instead of stopping the video */
 document.addEventListener('click',e=>{
@@ -265,18 +285,23 @@ addEventListener('message',e=>{
  let s=null;
  if(d.event==='infoDelivery'&&d.info&&typeof d.info.playerState==='number')s=d.info.playerState;
  else if(d.event==='onStateChange'&&typeof d.info==='number')s=d.info;
- if(s!==null&&s>=0){playing=(s===1||s===3);icon()}
+ if(d.event==='infoDelivery'&&d.info){if(typeof d.info.currentTime==='number')vpos=d.info.currentTime;if(typeof d.info.duration==='number'&&d.info.duration>0)vdur=d.info.duration}
+ if(s===2&&document.hidden&&keepBg){setTimeout(()=>{if(document.hidden&&keepBg)send('playVideo')},400)}   /* YouTube paused itself while the app is left: start it again */
+ if(s!==null&&s>=0){const was=playing;playing=(s===1||s===3);icon();if(was!==playing)vPush(true);else if(playing)vPush(false)}
+ else if(playing)vPush(false);
 });
 
 /* a new video was loaded: if you tapped it yourself, open it big; if it was autoplay / ⏭, stay small */
 new MutationObserver(()=>{
- if(!isMini()||!$('#vIf'))return;
- playing=true;icon();
- if(Date.now()-userAct<2000)expand()
+ if(!$('#vIf'))return;
+ vpos=0;vdur=0;lastPush=0;playing=true;icon();vPush(true);
+ if(isMini()&&Date.now()-userAct<2000)expand()
 }).observe(vF,{childList:true});
 
 /* the video overlay was closed some other way (🎧 Play song only): leave small mode */
-new MutationObserver(()=>{if(!vid.classList.contains('on')&&isMini()){vid.classList.remove('mini');vid.style.cssText=''}}).observe(vid,{attributes:true,attributeFilter:['class']});
+new MutationObserver(()=>{if(vid.classList.contains('on'))return;if(isMini()){vid.classList.remove('mini');vid.style.cssText=''}playing=false;if(NP)NP.push()}).observe(vid,{attributes:true,attributeFilter:['class']});
+
+document.addEventListener('visibilitychange',()=>{keepBg=document.hidden&&playing&&vActive()});
 
 /* one at a time: a song starting pauses the video */
 try{[aL,aO].forEach(a=>a.addEventListener('play',()=>{if(vid.classList.contains('on')&&$('#vIf')){send('pauseVideo');playing=false;icon()}}))}catch(e){}
