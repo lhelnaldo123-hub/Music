@@ -163,3 +163,77 @@ html.lb-clean #lab select,html.lb-clean .lc select,html.lb-clean #sheet select,h
 html.lb-clean #lbBub .bb button,html.lb-clean #lbBub .cv2{color:#fff!important}
 /* the floating bubble stays glassy-dark on white so it can be seen */
 html.lb-clean #lbBub .bk,html.lb-clean #lbBub .bb{background:rgba(24,30,40,.62);border-color:rgba(255,255,255,.5)}
+
+/* ===================================================================== */
+/* ---------- 5. CLEAN WHITE · clearer text + a coloured banner on top of every tool card / page ---------- */
+/* clearer text: darker greys, firmer chips, readable placeholders */
+html.lb-clean .mut,html.lb-clean .empty,html.lb-clean #full .mut,html.lb-clean .big .mut,html.lb-clean #hub .hC p.wh{color:var(--mut)}
+html.lb-clean .ib{color:#3b4452}
+html.lb-clean .si b{color:#111827;font-weight:700}
+html.lb-clean .si small{color:var(--mut);font-size:12.5px}
+html.lb-clean #nav button{color:#4b5563;font-weight:600}
+html.lb-clean .chip,html.lb-clean .more,html.lb-clean .pill{background:#e6e9ee;color:#252c38;font-weight:700;border:1px solid #d3d8df}
+html.lb-clean .chip.on,html.lb-clean .pill.sel{background:#15181d;color:#fff;border-color:#15181d}
+html.lb-clean ::placeholder{color:#6b7280;opacity:1}
+html.lb-clean #hub .hC p,html.lb-clean #hub ol,html.lb-clean .hlp ol,html.lb-clean #hubBody>p{color:#1f2937}
+html.lb-clean .hTip{background:#eef1f5;color:#1f2937}
+html.lb-clean #lyr p{color:rgba(21,24,29,.55)}
+html.lb-clean .lh .mut{color:inherit}
+
+/* lyrics box in Song Lab: a soft notepad yellow instead of plain white */
+html.lb-clean .lc textarea{background:#fff6d6;border:1.5px solid #e8cf7e;border-radius:14px;color:#2b2210;line-height:1.5}
+html.lb-clean .lc textarea::placeholder{color:#8a7840;opacity:1}
+html.lb-clean .lc textarea:focus{outline:none;border-color:#d4a514;box-shadow:0 0 0 3px rgba(212,165,20,.25)}
+
+/* ---- Song Lab cards: the title row becomes a colour banner (the black buttons stay black) ---- */
+html.lb-clean .lc{--bn:linear-gradient(135deg,#475569,#64748b);padding:0 14px 14px;overflow:hidden;border:1px solid #e1e5ea;box-shadow:0 2px 10px rgba(20,30,50,.06)}
+html.lb-clean .lc>.lh:first-child,html.lb-clean .lc>b:first-child{margin:0 -14px 12px;padding:12px 14px;background:var(--bn);color:#fff;font-size:16px;font-weight:800}
+html.lb-clean .lc>b:first-child{display:block}
+html.lb-clean .lc>.lh:first-child b{color:#fff}
+html.lb-clean .lc>.lh:first-child .mut{color:rgba(255,255,255,.92);font-weight:700}
+html.lb-clean .lc>.lh:first-child .ib{color:#fff;background:rgba(255,255,255,.18)}
+html.lb-clean .lc b[style*="margin-top:14px"]{border-top:1px solid #e5e7eb;padding-top:12px;margin-top:16px!important;font-size:15px}
+html.lb-clean .lc.sc-intro{--bn:linear-gradient(135deg,#0f766e,#14a094)}
+html.lb-clean .lc.sc-verse{--bn:linear-gradient(135deg,#1d4ed8,#3b82f6)}
+html.lb-clean .lc.sc-chorus{--bn:linear-gradient(135deg,#c2410c,#e8731f)}
+html.lb-clean .lc.sc-bridge{--bn:linear-gradient(135deg,#7e22ce,#a855f7)}
+html.lb-clean .lc.sc-outro{--bn:linear-gradient(135deg,#475569,#6b7a90)}
+html.lb-clean .lc.k-beat{--bn:linear-gradient(135deg,#be123c,#e5384f)}
+html.lb-clean .lc.k-add{--bn:linear-gradient(135deg,#334155,#52627a)}
+html.lb-clean .lc.k-bg{--bn:linear-gradient(135deg,#0369a1,#0ea5e9)}
+html.lb-clean .lc.k-fx{--bn:linear-gradient(135deg,#a21caf,#d946ef)}
+html.lb-clean .lc.k-vs{--bn:linear-gradient(135deg,#6d28d9,#8b5cf6)}
+html.lb-clean .lc.k-vp{--bn:linear-gradient(135deg,#4338ca,#6366f1)}
+html.lb-clean .lc.k-tune{--bn:linear-gradient(135deg,#047857,#10b981)}
+html.lb-clean .lc.k-ms{--bn:linear-gradient(135deg,#92400e,#c2790f)}
+html.lb-clean .lc.k-ready{--bn:linear-gradient(135deg,#15803d,#22c55e)}
+
+/* ---- Create & tools: each tool card has its own colour banner ---- */
+html.lb-clean #hub .hC{--bn:linear-gradient(135deg,#475569,#64748b);padding:0;overflow:hidden;border:1px solid #e1e5ea;box-shadow:0 2px 10px rgba(20,30,50,.06)}
+html.lb-clean #hub .hC>.hh{padding:14px;background:var(--bn)}
+html.lb-clean #hub .hC .hh b{color:#fff;font-size:17px}
+html.lb-clean #hub .hC .hi{background:rgba(255,255,255,.24)}
+html.lb-clean #hub .hC .hh small{background:rgba(255,255,255,.24);color:#fff;font-weight:700}
+html.lb-clean #hub .hC>p{padding:0 14px}
+html.lb-clean #hub .hC>.hb{padding:0 14px 14px}
+html.lb-clean #hub .hC>.hS{padding:0 14px 14px}
+html.lb-clean #hub .hC.hc-lab{--bn:linear-gradient(135deg,#0f766e,#0e9fbc)}
+html.lb-clean #hub .hC.hc-maker{--bn:linear-gradient(135deg,#c2410c,#e8731f)}
+html.lb-clean #hub .hC.hc-inst{--bn:linear-gradient(135deg,#6d28d9,#9b5de5)}
+html.lb-clean #hub .hC.hc-rec{--bn:linear-gradient(135deg,#be123c,#e5384f)}
+html.lb-clean #hub .hC.hc-mt{--bn:linear-gradient(135deg,#1d4ed8,#3b82f6)}
+html.lb-clean #hub .hC.hc-ms{--bn:linear-gradient(135deg,#92400e,#c2790f)}
+html.lb-clean #hub .hC.hc-exp{--bn:linear-gradient(135deg,#334155,#5b6b82)}
+
+/* ---- the title bar at the top of every tool page ---- */
+html.lb-clean #hub>.top,html.lb-clean #lab>.top,html.lb-clean #inst>.top,html.lb-clean #rec>.top,html.lb-clean #mt>.top,html.lb-clean #ms>.top,html.lb-clean #exp>.top,html.lb-clean #maker>.top{--bn:linear-gradient(135deg,#475569,#64748b);background:var(--bn);border-radius:20px;padding:10px 12px;box-shadow:0 3px 12px rgba(20,30,50,.14)}
+html.lb-clean #hub>.top{--bn:linear-gradient(135deg,#0f766e,#0e9fbc)}
+html.lb-clean #lab>.top{--bn:linear-gradient(135deg,#0f766e,#0e9fbc)}
+html.lb-clean #inst>.top{--bn:linear-gradient(135deg,#6d28d9,#9b5de5)}
+html.lb-clean #rec>.top{--bn:linear-gradient(135deg,#be123c,#e5384f)}
+html.lb-clean #mt>.top{--bn:linear-gradient(135deg,#1d4ed8,#3b82f6)}
+html.lb-clean #ms>.top{--bn:linear-gradient(135deg,#92400e,#c2790f)}
+html.lb-clean #exp>.top{--bn:linear-gradient(135deg,#334155,#5b6b82)}
+html.lb-clean #maker>.top{--bn:linear-gradient(135deg,#c2410c,#e8731f)}
+html.lb-clean #hub>.top h3,html.lb-clean #lab>.top h1,html.lb-clean #lab>.top h3,html.lb-clean #inst>.top h3,html.lb-clean #rec>.top h3,html.lb-clean #mt>.top h3,html.lb-clean #ms>.top h3,html.lb-clean #exp>.top h3,html.lb-clean #maker>.top h3{color:#fff}
+html.lb-clean #lab>.top .ic.ac{background:#fff;color:#0f766e!important}
