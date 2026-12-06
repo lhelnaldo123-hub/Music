@@ -191,3 +191,93 @@ if(window.LB_BOOTED){tidyAll();artEnqueue()}
 else{const iv=setInterval(()=>{if(window.LB_BOOTED){clearInterval(iv);tidyAll();artEnqueue();bubUpdate()}},400)}
 bubUpdate();prog();
 })();
+
+/* =====================================================================
+   LB Music · MINI VIDEO  (add-on, lives at the very end of lb-look.js)
+   Tap ⌄ (or the phone's back button) on a video: instead of stopping, the video shrinks into a small
+   floating window that keeps playing while you browse any page. Drag it by its top strip.
+   Buttons: ⏯ play/pause · ⏭ next video · ⤢ open big again · ✕ close.
+   Playing a song pauses the video, and playing a video pauses the song (one at a time).
+   ===================================================================== */
+(()=>{
+if(window.__lbMiniVid)return;window.__lbMiniVid=1;
+const $=s=>document.querySelector(s),vid=$('#vid'),vF=$('#vF'),vX=$('#vX');
+if(!vid||!vF||!vX)return;
+
+const css=document.createElement('style');
+css.textContent=`
+#vid.on.mini{display:block;inset:auto;left:auto;top:auto;right:10px;bottom:calc(158px + env(safe-area-inset-bottom,0px));width:min(250px,64vw);height:auto;padding:0;background:#000;border-radius:14px;overflow:hidden;z-index:70;box-shadow:0 10px 28px #000b;border:1px solid #ffffff28}
+#vid.mini>*:not(#vF):not(#mvBar){display:none!important}
+#vid.mini #vF{border-radius:0;width:100%;margin:0}
+#mvBar{display:none}
+#vid.mini #mvBar{display:flex;align-items:center;gap:2px;height:36px;padding:0 4px 0 10px;background:#12161d;touch-action:none;user-select:none;-webkit-user-select:none}
+#mvBar b{flex:1;min-width:0;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+#mvBar button{width:32px;height:32px;border-radius:8px;background:transparent;color:#fff;font-size:16px;display:grid;place-items:center;flex:none}
+#mvBar button:active{background:#ffffff22}`;
+document.head.append(css);
+
+vid.insertAdjacentHTML('afterbegin','<div id="mvBar"><b id="mvT"></b><button id="mvP" aria-label="Play or pause">⏸</button><button id="mvN" aria-label="Next video">⏭</button><button id="mvE" aria-label="Open big">⤢</button><button id="mvC" aria-label="Close video">✕</button></div>');
+const bar=$('#mvBar'),mvT=$('#mvT'),mvP=$('#mvP');
+const isMini=()=>vid.classList.contains('mini');
+const send=fn=>{const fr=$('#vIf');try{fr&&fr.contentWindow.postMessage(JSON.stringify({event:'command',func:fn,args:''}),'*')}catch(e){}};
+const title=()=>{const t=$('#vT');mvT.textContent=(t&&t.textContent)||'Video'};
+let POS=null,userAct=0,playing=true;
+try{POS=JSON.parse(localStorage.getItem('lb_mvpos')||'null')}catch(e){}
+
+function setXY(x,y){
+ const w=vid.offsetWidth,h=vid.offsetHeight;
+ x=Math.max(4,Math.min(innerWidth-w-4,x));y=Math.max(4,Math.min(innerHeight-h-4,y));
+ vid.style.left=x+'px';vid.style.top=y+'px';vid.style.right='auto';vid.style.bottom='auto';POS={x,y}}
+function applyPos(){if(POS&&isFinite(POS.x)&&isFinite(POS.y))setXY(POS.x,POS.y)}
+function icon(){mvP.textContent=playing?'⏸':'▶'}
+
+function minimize(){vid.classList.add('mini');vid.style.cssText='';title();icon();requestAnimationFrame(applyPos)}
+function expand(){vid.classList.remove('mini');vid.style.cssText=''}
+function closeMini(){send('pauseVideo');vid.classList.remove('mini','on');vid.style.cssText='';vF.innerHTML=''}
+
+/* ⌄ and the phone's back button both click #vX: shrink instead of stopping the video */
+document.addEventListener('click',e=>{
+ if(e.target.closest('#mvBar'))return;
+ userAct=Date.now();
+ if(e.target.closest('#vX')&&vid.classList.contains('on')&&!isMini()&&$('#vIf')){e.stopImmediatePropagation();e.preventDefault();minimize()}
+},true);
+
+/* buttons on the little window */
+mvP.onclick=()=>{playing=!playing;send(playing?'playVideo':'pauseVideo');icon()};
+$('#mvN').onclick=()=>{const n=$('#vNext');if(n){n.click();userAct=0}};
+$('#mvE').onclick=expand;
+$('#mvC').onclick=closeMini;
+
+/* drag it by the top strip */
+let dr=null;
+bar.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=vid.getBoundingClientRect();dr={x:e.clientX,y:e.clientY,l:r.left,t:r.top};try{bar.setPointerCapture(e.pointerId)}catch(_){}});
+bar.addEventListener('pointermove',e=>{if(dr)setXY(dr.l+e.clientX-dr.x,dr.t+e.clientY-dr.y)});
+const endDrag=()=>{if(!dr)return;dr=null;try{localStorage.setItem('lb_mvpos',JSON.stringify(POS))}catch(e){}};
+bar.addEventListener('pointerup',endDrag);bar.addEventListener('pointercancel',endDrag);
+addEventListener('resize',()=>{if(isMini()&&POS)applyPos()});
+
+/* keep the title in step, and the play/pause icon in step with the real video */
+new MutationObserver(title).observe($('#vT'),{childList:true,characterData:true,subtree:true});
+addEventListener('message',e=>{
+ if(!/youtube/.test(e.origin))return;
+ let d;try{d=typeof e.data==='string'?JSON.parse(e.data):e.data}catch(x){return}
+ if(!d)return;
+ let s=null;
+ if(d.event==='infoDelivery'&&d.info&&typeof d.info.playerState==='number')s=d.info.playerState;
+ else if(d.event==='onStateChange'&&typeof d.info==='number')s=d.info;
+ if(s!==null&&s>=0){playing=(s===1||s===3);icon()}
+});
+
+/* a new video was loaded: if you tapped it yourself, open it big; if it was autoplay / ⏭, stay small */
+new MutationObserver(()=>{
+ if(!isMini()||!$('#vIf'))return;
+ playing=true;icon();
+ if(Date.now()-userAct<2000)expand()
+}).observe(vF,{childList:true});
+
+/* the video overlay was closed some other way (🎧 Play song only): leave small mode */
+new MutationObserver(()=>{if(!vid.classList.contains('on')&&isMini()){vid.classList.remove('mini');vid.style.cssText=''}}).observe(vid,{attributes:true,attributeFilter:['class']});
+
+/* one at a time: a song starting pauses the video */
+try{[aL,aO].forEach(a=>a.addEventListener('play',()=>{if(vid.classList.contains('on')&&$('#vIf')){send('pauseVideo');playing=false;icon()}}))}catch(e){}
+})();
