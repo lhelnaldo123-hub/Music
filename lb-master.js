@@ -118,7 +118,7 @@ async function master(src,sr,p,tgt,prog,lufs){
 
 /* =============== decode / playback / wav =============== */
 const dec=ab=>{ax=ax||new AC();return new Promise((res,rej)=>{const p=ax.decodeAudioData(ab,res,rej);p&&p.then&&p.then(res,rej)})};
-async function loadSong(id){const r=await tx('blobs','readonly',b=>b.get(id));if(!r||!r.blob)throw new Error('noblob');return dec(await r.blob.arrayBuffer())}
+async function loadSong(id){const r=await blobGet(id);if(!r||!r.blob)throw new Error('noblob');return dec(await r.blob.arrayBuffer())}
 function chans(buf){const c=[buf.getChannelData(0)];c.push(buf.numberOfChannels>1?buf.getChannelData(1):c[0]);return c}
 function toBuf(ch,sr){const b=ax.createBuffer(2,ch[0].length,sr);b.copyToChannel(ch[0],0);b.copyToChannel(ch[1],1);return b}
 function wav(ch,sr){const n=ch[0].length,parts=[],h=new DataView(new ArrayBuffer(44)),w=(p,s)=>[...s].forEach((c,i)=>h.setUint8(p+i,c.charCodeAt(0))),by=n*4;
