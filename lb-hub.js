@@ -64,7 +64,7 @@ const css=document.createElement('style');css.textContent=`
 .hTip{font-size:12.5px;line-height:1.5;background:#ffffff0d;border-radius:12px;padding:10px;margin:10px 0 0;color:#cfd6e0}
 `;document.head.append(css);
 document.body.insertAdjacentHTML('beforeend',`<section id="hub" class="page"><div class="top"><button class="ic" onclick="back()">‹</button><h3>🎛 Create &amp; tools</h3><span></span></div><div id="hubBody"></div></section>`);
-function hubCard(k){const h=H[k];return `<div class="hC"><div class="hh"><div class="hi">${h.ic}</div><div><b>${h.t}</b><small>${h.kind}</small></div></div>
+function hubCard(k){const h=H[k];return `<div class="hC hc-${k}"><div class="hh"><div class="hi">${h.ic}</div><div><b>${h.t}</b><small>${h.kind}</small></div></div>
  <p>${h.what}</p><p class="wh"><b>Use it when:</b> ${h.when}</p>
  <div class="hb"><button class="go" data-go="${h.p}">Open</button><button data-how="${k}">How to use ▾</button></div><div class="hS" id="hs_${k}">${steps(h)}</div></div>`}
 function renderHub(){const b=$('#hubBody');if(!b)return;
