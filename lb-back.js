@@ -15,12 +15,16 @@ st.textContent='#lbExit{position:fixed;left:14px;right:14px;bottom:calc(76px + e
 function build(){
   if(box)return;
   box=document.createElement('div');box.id='lbExit';
-  box.innerHTML='<b>Exit LB Music?</b><button class="n" type="button">No</button><button class="y" type="button">Yes</button>';
+  box.innerHTML='<b>Press back again to exit</b><button class="n" type="button">Stay</button><button class="y" type="button">Exit</button>';
   box.querySelector('.n').onclick=hide;
   box.querySelector('.y').onclick=quit;
   document.body.appendChild(box);
 }
-function ask(){build();asking=true;box.classList.add('on');clearTimeout(timer);timer=setTimeout(hide,5000)}
+function ask(){build();asking=true;
+  var m=document.getElementById('mini'),n=document.getElementById('nav'),top=innerHeight-64;     // sit just above the mini player / bottom bar
+  try{if(m&&getComputedStyle(m).display!=='none')top=m.getBoundingClientRect().top;else if(n)top=n.getBoundingClientRect().top}catch(e){}
+  box.style.bottom=Math.max(12,innerHeight-top+10)+'px';
+  box.classList.add('on');clearTimeout(timer);timer=setTimeout(hide,3500)}
 function hide(){asking=false;clearTimeout(timer);if(box)box.classList.remove('on')}
 
 /* ---- leave the app ---- */
@@ -71,12 +75,12 @@ function onBack(){
   }
   ask();
 }
-window.lbBack=onBack;
+window.lbBack=function(){onBack();return 1};
 
 /* ---- hook into the phone's / browser's back ---- */
 var trapDepth=0;
 function arm(){
-  if(armed)return;armed=true;
+  if(armed||window.LB_NATIVE)return;armed=true;
   try{history.replaceState({lb:0},'');history.pushState({lb:1},'');trapDepth=1}catch(e){armed=false}
 }
 ['pointerdown','touchstart','keydown'].forEach(function(ev){addEventListener(ev,arm,{once:false,passive:true,capture:true})});
