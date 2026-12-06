@@ -9,6 +9,8 @@
    Then master it: tone (low / mid / high), glue compressor, stereo width,
    then loudness-match to your target with a brick-wall true-peak limiter.
    Compare Before / After with matched volume, and save the result.
+   v2: genre starting points (Afrobeats, Gospel, Highlife, Hip-hop, R&B, Pop), loudness slider, reference-track
+   comparison (tone + loudness, match tone in one tap, A/B/R playback), mono-compatibility check, 6-band tonal balance.
    ===================================================================== */
 (()=>{
 if(window.__lbMs||typeof R==='undefined')return;window.__lbMs=1;
@@ -18,8 +20,11 @@ E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':
 db=v=>v>1e-9?20*Math.log10(v):-120,lin=d=>Math.pow(10,d/20);
 const TARGETS={spotify:['Spotify / YouTube',-14,-1],apple:['Apple Music',-16,-1],club:['Loud / Club',-9,-1],pod:['Podcast',-16,-1.5]};
 const PRESETS={Clean:{lo:0,mid:0,hi:0,glue:25,width:100},Loud:{lo:2,mid:1,hi:1.5,glue:55,width:110},Warm:{lo:3,mid:-1,hi:-2,glue:35,width:100},Bright:{lo:-1,mid:1.5,hi:4,glue:30,width:115},'Vocal':{lo:-2,mid:3,hi:1.5,glue:45,width:90}};
-let M=Object.assign({pre:'Clean',tgt:'spotify',lo:0,mid:0,hi:0,glue:25,width:100,song:'',match:true},LS('ms',null)||{});const sv=()=>SV('ms',M);
-let A=null,OUT=null,busy=false,ax=null,srcN=null,pb={t0:0,off:0,on:false,ab:'b'},RAF=0,built=false;
+const GENRES={afro:['Afrobeats',{lo:2,mid:0,hi:1.5,glue:35,width:105},-10.5],gospel:['Gospel',{lo:1,mid:1.5,hi:1,glue:25,width:100},-12.5],highlife:['Highlife',{lo:.5,mid:1,hi:1.5,glue:25,width:105},-13],
+ hiphop:['Hip-hop',{lo:2.5,mid:.5,hi:1,glue:45,width:100},-9.5],rnb:['R&B',{lo:1.5,mid:.5,hi:1,glue:30,width:110},-11],pop:['Pop',{lo:1,mid:.5,hi:2,glue:40,width:110},-10]};
+let M=Object.assign({pre:'Clean',tgt:'spotify',lo:0,mid:0,hi:0,glue:25,width:100,song:'',match:true,genre:'',lufs:null,ref:''},LS('ms',null)||{});const sv=()=>SV('ms',M);
+let A=null,OUT=null,REF=null,busy=false,ax=null,srcN=null,pb={t0:0,off:0,on:false,ab:'b',mono:false},RAF=0,built=false;
+const curT=()=>M.lufs!=null?M.lufs:TARGETS[M.tgt][1];
 
 /* =============== analysis maths =============== */
 function kCoef(fs){
@@ -64,12 +69,25 @@ function spectrum(ch,sr){
  const out=new Float64Array(BANDS.length),hz=sr/N;
  for(let b=0;b<BANDS.length;b++){const lo=BANDS[b]/Math.pow(2,1/6),hi=BANDS[b]*Math.pow(2,1/6);let s=0,c=0;for(let k=Math.max(1,Math.floor(lo/hz));k<=Math.min(N/2-1,Math.ceil(hi/hz));k++){s+=acc[k];c++}out[b]=c?10*Math.log10(s/c/frames/(N*N)+1e-20):-120}
  return out}
+/* per-band left/right correlation (3 bands) using FFT cross-spectra */
+function bandCorr(ch,sr){
+ const N=4096,n=ch[0].length,frames=Math.min(120,Math.max(1,Math.floor(n/N))),hz=sr/N,re=new Float64Array(N),im=new Float64Array(N),r2=new Float64Array(N),i2=new Float64Array(N),w=new Float64Array(N);
+ for(let i=0;i<N;i++)w[i]=.5-.5*Math.cos(2*Math.PI*i/(N-1));
+ const E=[[20,200],[200,2000],[2000,16000]],sll=[0,0,0],srr=[0,0,0],slr=[0,0,0];
+ for(let f=0;f<frames;f++){const o=Math.floor(f*(n-N)/Math.max(1,frames-1));for(let i=0;i<N;i++){re[i]=(ch[0][o+i]||0)*w[i];im[i]=0;r2[i]=(ch[1][o+i]||0)*w[i];i2[i]=0}fft(re,im);fft(r2,i2);
+  for(let b=0;b<3;b++)for(let k=Math.max(1,Math.floor(E[b][0]/hz));k<=Math.min(N/2-1,Math.ceil(E[b][1]/hz));k++){sll[b]+=re[k]*re[k]+im[k]*im[k];srr[b]+=r2[k]*r2[k]+i2[k]*i2[k];slr[b]+=re[k]*r2[k]+im[k]*i2[k]}}
+ return[0,1,2].map(b=>sll[b]&&srr[b]?slr[b]/Math.sqrt(sll[b]*srr[b]):1)}
+const TG=[['Sub',0,60],['Bass',60,200],['Low-mid',200,500],['Mid',500,2000],['Presence',2000,6000],['Air',6000,30000]];
+function tonal6(sp){const e=TG.map(([,lo,hi])=>{let s=0;BANDS.forEach((f,i)=>{if(f>=lo&&f<hi)s+=Math.pow(10,sp[i]/10)});return 10*Math.log10(s+1e-20)});return e.map(v=>v-e[3])}
 async function analyze(ch,sr,prog){
  prog&&prog('Measuring loudness…');await sleep(10);const L=loudness(energies(ch,sr));
  prog&&prog('Checking peaks…');await sleep(10);const pk=peaks(ch),st=stereo(ch);
  prog&&prog('Reading the spectrum…');await sleep(10);const sp=spectrum(ch,sr);
+ prog&&prog('Checking mono compatibility…');await sleep(10);const mono=new Float32Array(ch[0].length);for(let i=0;i<mono.length;i++)mono[i]=(ch[0][i]+ch[1][i])*.5;
+ const Im=loudness(energies([mono,mono],sr)).I,bc=bandCorr(ch,sr);
  const low=sp.slice(0,11).reduce((a,b)=>a+Math.pow(10,b/10),0),mid=sp.slice(11,22).reduce((a,b)=>a+Math.pow(10,b/10),0),hi=sp.slice(22).reduce((a,b)=>a+Math.pow(10,b/10),0),tot=low+mid+hi||1;
- return{I:L.I,max:L.max,short:L.short,peak:db(pk.pk),tp:db(pk.tp),clip:pk.clip,plr:db(pk.tp)-L.I,corr:st.corr,width:st.width,sp,bal:[low/tot,mid/tot,hi/tot],dur:ch[0].length/sr}}
+ return{I:L.I,max:L.max,short:L.short,peak:db(pk.pk),tp:db(pk.tp),clip:pk.clip,plr:db(pk.tp)-L.I,corr:st.corr,width:st.width,sp,bal:[low/tot,mid/tot,hi/tot],dur:ch[0].length/sr,
+  monoDrop:L.I-Im,bc,tonal:tonal6(sp)}}
 
 /* =============== mastering processing =============== */
 async function eqComp(ch,sr,p){
@@ -91,9 +109,9 @@ function limit(ch,sr,gain,ceil){
  /* safety clamp */
  for(let i=0;i<n;i++){if(oa[i]>ceil)oa[i]=ceil;else if(oa[i]<-ceil)oa[i]=-ceil;if(ob[i]>ceil)ob[i]=ceil;else if(ob[i]<-ceil)ob[i]=-ceil}
  return[oa,ob]}
-async function master(src,sr,p,tgt,prog){
+async function master(src,sr,p,tgt,prog,lufs){
  prog('Shaping the tone…');await sleep(20);let x=await eqComp(src,sr,p);x=widen(x,p.width);
- const [,T,ceilDb]=TARGETS[tgt],ceil=lin(ceilDb-.5);                                   // margin so inter-sample (true) peaks stay under the target
+ const [,T0,ceilDb]=TARGETS[tgt],T=lufs==null?T0:lufs,ceil=lin(ceilDb-.5);                                   // margin so inter-sample (true) peaks stay under the target
  prog('Measuring…');await sleep(10);const l0=loudness(energies(x,sr)).I;let g=lin(T-l0),y=null,ly=l0;
  for(let it=0;it<5;it++){prog('Setting loudness… '+(it+1)+'/5');await sleep(10);g=Math.min(g,lin(30));y=limit(x,sr,g,ceil);ly=loudness(energies(y,sr)).I;if(Math.abs(T-ly)<.15)break;g*=lin(T-ly)}
  return{ch:y,lufs:ly}}
@@ -101,21 +119,22 @@ async function master(src,sr,p,tgt,prog){
 /* =============== decode / playback / wav =============== */
 const dec=ab=>{ax=ax||new AC();return new Promise((res,rej)=>{const p=ax.decodeAudioData(ab,res,rej);p&&p.then&&p.then(res,rej)})};
 async function loadSong(id){const r=await tx('blobs','readonly',b=>b.get(id));if(!r||!r.blob)throw new Error('noblob');return dec(await r.blob.arrayBuffer())}
-function chans(buf){const c=[Float32Array.from(buf.getChannelData(0))];c.push(buf.numberOfChannels>1?Float32Array.from(buf.getChannelData(1)):Float32Array.from(c[0]));return c}
+function chans(buf){const c=[buf.getChannelData(0)];c.push(buf.numberOfChannels>1?buf.getChannelData(1):c[0]);return c}
 function toBuf(ch,sr){const b=ax.createBuffer(2,ch[0].length,sr);b.copyToChannel(ch[0],0);b.copyToChannel(ch[1],1);return b}
 function wav(ch,sr){const n=ch[0].length,parts=[],h=new DataView(new ArrayBuffer(44)),w=(p,s)=>[...s].forEach((c,i)=>h.setUint8(p+i,c.charCodeAt(0))),by=n*4;
  w(0,'RIFF');h.setUint32(4,36+by,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,2,true);h.setUint32(24,sr,true);h.setUint32(28,sr*4,true);h.setUint16(32,4,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,by,true);parts.push(h.buffer);
  for(let o=0;o<n;o+=65536){const m=Math.min(65536,n-o),a=new Int16Array(m*2);for(let i=0;i<m;i++)for(let c=0;c<2;c++){let v=ch[c][o+i]+(Math.random()-Math.random())/32768;v=Math.max(-1,Math.min(1,v));a[i*2+c]=v<0?v*32768:v*32767}parts.push(a.buffer)}
  return new Blob(parts,{type:'audio/wav'})}
+let MB=null;function monoBuf(b){if(MB&&MB.src===b)return MB.m;const m=ax.createBuffer(2,b.length,b.sampleRate),a=b.getChannelData(0),c=b.numberOfChannels>1?b.getChannelData(1):a,o=new Float32Array(b.length);for(let i=0;i<o.length;i++)o[i]=(a[i]+c[i])*.5;m.copyToChannel(o,0);m.copyToChannel(o,1);MB={src:b,m};return m}
 function stopPlay(){try{srcN&&srcN.stop()}catch(e){}srcN=null;if(pb.on){pb.off=Math.min(pb.off+(ax.currentTime-pb.t0),(OUT?OUT.buf.duration:0));pb.on=false}cancelAnimationFrame(RAF);setPb()}
 function startPlay(){
  if(!A||!OUT)return;ax=ax||new AC();if(ax.state==='suspended')ax.resume();stopPlay();
- const useA=pb.ab==='a',buf=useA?A.buf:OUT.buf,m=M.match?Math.min(A.m.I,OUT.m.I):null;
- const g=ax.createGain();g.gain.value=m==null?1:lin(m-(useA?A.m.I:OUT.m.I));
+ const which=pb.ab==='r'&&REF?'r':pb.ab==='a'?'a':'b',src=which==='r'?REF:which==='a'?A:OUT,buf=pb.mono?monoBuf(src.buf):src.buf,m=M.match?Math.min(A.m.I,OUT.m.I,REF?REF.m.I:99):null;
+ const g=ax.createGain();g.gain.value=m==null?1:lin(m-src.m.I);
  const s=ax.createBufferSource();s.buffer=buf;s.connect(g);g.connect(ax.destination);if(pb.off>=buf.duration-.05)pb.off=0;s.start(0,pb.off);pb.t0=ax.currentTime;pb.on=true;srcN=s;
  s.onended=()=>{if(srcN===s&&pb.on&&ax.currentTime-pb.t0+pb.off>=buf.duration-.1){pb.on=false;pb.off=0;srcN=null;setPb()}};
  const tick=()=>{RAF=requestAnimationFrame(tick);if(PAGE!=='ms'){stopPlay();return}const sk=$('#msSk');if(sk&&pb.on)sk.value=Math.min(1000,1000*(pb.off+ax.currentTime-pb.t0)/buf.duration)};tick();setPb()}
-function setPb(){const b=$('#msPl');if(b)b.textContent=pb.on?'⏸ Pause':'▶ Play';['a','b'].forEach(k=>{const e=$('#msAB'+k);if(e)e.classList.toggle('on',pb.ab===k)})}
+function setPb(){const b=$('#msPl');if(b)b.textContent=pb.on?'⏸ Pause':'▶ Play';['a','b','r'].forEach(k=>{const e=$('#msAB'+k);if(e)e.classList.toggle('on',pb.ab===k)})}
 
 /* =============== UI =============== */
 const css=document.createElement('style');css.textContent=`
@@ -130,6 +149,9 @@ const css=document.createElement('style');css.textContent=`
 #ms .rl{display:flex;align-items:center;gap:10px;font-size:13px;margin:8px 0}#ms .rl span{width:82px;flex:none;color:var(--mut)}#ms .rl input{margin:0;padding:0}#ms .rl b{width:50px;text-align:right;flex:none;font-size:12px}
 .mBar{height:6px;background:#ffffff18;border-radius:4px;margin-top:10px;overflow:hidden;display:none}.mBar.on{display:block}.mBar i{display:block;height:100%;width:0;background:var(--ac)}.mSt{font-size:12px;color:var(--mut);margin-top:8px}
 #msSk{width:100%;margin:10px 0 0;padding:0}
+.mTb{margin-top:6px}.mT{display:flex;align-items:center;gap:8px;font-size:12px;margin:5px 0}.mT span{width:62px;flex:none;color:var(--mut)}.mT i{position:relative;flex:1;height:10px;background:#ffffff14;border-radius:5px;overflow:hidden}.mT i:before{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:#ffffff40}
+.mT u{position:absolute;top:0;bottom:0;background:var(--ac);border-radius:5px}.mT s{position:absolute;top:0;bottom:0;width:3px;background:#fff;margin-left:-1px}.mT b{width:86px;text-align:right;flex:none;font-size:12px}.mT small{color:var(--mut);font-weight:400}
+.mRt{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.mRt td{padding:6px 4px;border-bottom:1px solid #ffffff12}.mRt td:first-child{color:var(--mut)}.mRt td+td,.mRt th{text-align:right}.mRt th{font-size:11px;color:var(--mut);font-weight:600}
 `;document.head.append(css);
 document.body.insertAdjacentHTML('beforeend',`<section id="ms" class="page"><div class="top"><button class="ic" onclick="back()">‹</button><h3>🎛 Mastering &amp; Analysis</h3><span></span></div><div id="msBody"></div></section>`);
 const act=document.querySelector('.action');if(act)act.insertAdjacentHTML('beforeend','<button onclick="show(\'ms\')">🎛<br>Mastering</button>');
@@ -137,13 +159,13 @@ const act=document.querySelector('.action');if(act)act.insertAdjacentHTML('befor
 function chips(sel,items,cur,fn){const e=$(sel);if(!e)return;e.innerHTML='';items.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;if(k===cur)b.className='on';b.onclick=()=>fn(k);e.append(b)})}
 const status=(p,t)=>{const b=$('#msBar');if(b){b.classList.add('on');b.firstChild.style.width=Math.round((p||0)*100)+'%'}const s=$('#msSt');if(s&&t)s.textContent=t};
 const idle=()=>{const b=$('#msBar');if(b){b.classList.remove('on');b.firstChild.style.width='0'}const s=$('#msSt');if(s)s.textContent=''};
-function songOpts(){const s=$('#msSong');if(!s)return;s.innerHTML='';const o=document.createElement('option');o.value='';o.textContent='Choose a song…';s.append(o);
+function songOpts(){[['#msSong','song','Choose a song…'],['#msRef','ref','Choose a reference song…']].forEach(([sel,key,ph])=>{const s=$(sel);if(!s)return;s.innerHTML='';const o=document.createElement('option');o.value='';o.textContent=ph;s.append(o);
  (S.songs||[]).filter(x=>x.src!=='online').slice().sort((a,b)=>(a.title||'').localeCompare(b.title||'')).forEach(x=>{const p=document.createElement('option');p.value=x.id;p.textContent=(x.title||x.name)+(x.artist?' — '+x.artist:'');s.append(p)});
- s.value=M.song;if(s.value!==M.song){M.song='';sv()}}
+ s.value=M[key]||'';if(s.value!==(M[key]||'')){M[key]='';sv()}})}
 const cls=(v,okF,warnF)=>okF(v)?'ok':warnF(v)?'warn':'bad';
 const n1=v=>(v>-99?v.toFixed(1):'−∞');
 function grid(m,tg){
- const [,T,C]=TARGETS[tg],dif=m.I-T;
+ const T=curT(),C=TARGETS[tg][2],dif=m.I-T;
  return`<div class="${Math.abs(dif)<1?'ok':Math.abs(dif)<3?'warn':'bad'}"><b>${n1(m.I)}</b><small>LUFS loudness</small></div>
  <div><b>${n1(m.max)}</b><small>Loudest part (LUFS)</small></div>
  <div class="${m.tp<=C+.1?'ok':m.tp<0?'warn':'bad'}"><b>${n1(m.tp)}</b><small>True peak (dB)</small></div>
@@ -151,7 +173,7 @@ function grid(m,tg){
  <div class="${m.corr>.3?'ok':m.corr>0?'warn':'bad'}"><b>${m.corr.toFixed(2)}</b><small>Stereo match</small></div>
  <div class="${m.clip===0?'ok':m.clip<20?'warn':'bad'}"><b>${m.clip}</b><small>Clipped samples</small></div>`}
 function advice(m,tg){
- const [nm,T,C]=TARGETS[tg],dif=m.I-T,t=[];let lvl='ok';
+ const nm=M.lufs!=null&&M.lufs!==TARGETS[tg][1]?'your target':TARGETS[tg][0],T=curT(),C=TARGETS[tg][2],dif=m.I-T,t=[];let lvl='ok';
  if(dif>1.5){t.push(`This is ${dif.toFixed(1)} LU louder than ${nm} wants (${T} LUFS). Streaming apps will turn it down, so extra loudness only costs punch.`);lvl='warn'}
  else if(dif<-1.5){t.push(`This is ${(-dif).toFixed(1)} LU quieter than ${nm} (${T} LUFS). Mastering will bring it up so it does not sound weak next to other songs.`);lvl='warn'}
  else t.push(`Loudness is right for ${nm}.`);
@@ -159,14 +181,17 @@ function advice(m,tg){
  if(m.tp>C+.1)t.push(`True peak is above ${C} dB, which can distort when converted to MP3.`);
  if(m.plr<5)t.push('It is very squashed (low punch). Avoid pushing it louder.');
  if(m.corr<0)t.push('Left and right cancel each other. This will sound thin on a phone speaker (mono).');
+ if(m.monoDrop>3){t.push(`Mono check: it loses ${m.monoDrop.toFixed(1)} dB when played in mono (one phone speaker). ${m.bc[0]<.6?'The bass is the problem: keep bass and kick in the centre. ':''}Try a lower Stereo width.`);if(lvl==='ok')lvl='warn'}
+ else t.push(`Mono check passed: only ${Math.max(0,m.monoDrop).toFixed(1)} dB lost on a single speaker.`);
  const [lo,mi,hi]=m.bal;if(lo>.7)t.push('Heavy on bass. Try Low −2 dB.');else if(lo<.25)t.push('Light on bass. Try Low +2 dB.');if(hi<.02)t.push('Very little treble — it may sound dull. Try High +3 dB.');else if(hi>.2)t.push('Lots of treble — it may sound harsh. Try High −2 dB.');
  return{lvl,html:t.join('<br>')}}
-function drawSpec(cv,sp,sp2){
+function drawSpec(cv,sp,sp2,sp3){
  const dp=window.devicePixelRatio||1,w=cv.clientWidth*dp,h=cv.clientHeight*dp;cv.width=w;cv.height=h;const x=cv.getContext('2d'),mx=Math.max(...sp),lo=mx-70,bw=w/sp.length;
  x.fillStyle='#ffffff10';for(let i=1;i<4;i++){x.fillRect(0,h*i/4,w,1)}
  const y=v=>h-Math.max(0,Math.min(1,(v-lo)/70))*h;
  x.fillStyle='#1de9c655';sp.forEach((v,i)=>{x.fillRect(i*bw+1,y(v),bw-2,h-y(v))});
  if(sp2){x.strokeStyle='#ffd54a';x.lineWidth=2*dp;x.beginPath();sp2.forEach((v,i)=>{const px=i*bw+bw/2,py=y(v+(mx-Math.max(...sp2)));i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()}
+ if(sp3){x.strokeStyle='#ffffffcc';x.setLineDash([5*dp,4*dp]);x.lineWidth=2*dp;x.beginPath();sp3.forEach((v,i)=>{const px=i*bw+bw/2,py=y(v+(mx-Math.max(...sp3)));i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();x.setLineDash([])}
  x.fillStyle='#8b929c';x.font=(10*dp)+'px sans-serif';[['50',BANDS.findIndex(f=>f>=50)],['500',BANDS.findIndex(f=>f>=500)],['5k',BANDS.findIndex(f=>f>=5000)],['16k',BANDS.findIndex(f=>f>=16000)]].forEach(([l,i])=>{if(i>=0)x.fillText(l,i*bw,h-3*dp)})}
 function drawLoud(cv,sh,T){
  const dp=window.devicePixelRatio||1,w=cv.clientWidth*dp,h=cv.clientHeight*dp;cv.width=w;cv.height=h;const x=cv.getContext('2d');if(!sh.length)return;
@@ -174,41 +199,74 @@ function drawLoud(cv,sh,T){
  x.strokeStyle='#1de9c6';x.lineWidth=2*dp;x.beginPath();sh.forEach((v,i)=>{const px=i/(sh.length-1||1)*w;i?x.lineTo(px,y(v)):x.moveTo(px,y(v))});x.stroke();
  x.fillStyle='#8b929c';x.font=(10*dp)+'px sans-serif';x.fillText('target '+T+' LUFS',4*dp,y(T)-4*dp)}
 
+const sg=v=>(v>0?'+':'')+v.toFixed(1);
+function tonalHTML(m){const r=REF&&REF.m.tonal;
+ return`<div class="mSt" style="margin-top:14px">Tonal balance, 6 bands (dB against the mids)${r?' · white tick = reference':''}</div><div class="mTb">${TG.map(([nm],i)=>{const v=m.tonal[i],w=Math.min(50,Math.abs(v)/20*50);
+  return`<div class="mT"><span>${nm}</span><i><u style="${v>=0?'left:50%':'right:50%'};width:${w}%"></u>${r?`<s style="left:${50+Math.max(-50,Math.min(50,r[i]/20*50))}%"></s>`:''}</i><b>${sg(v)}${r?' <small>(ref '+sg(r[i])+')</small>':''}</b></div>`}).join('')}</div>`}
+function monoHTML(m){const c=m.bc,nm=['Bass','Mids','Highs'],cl=v=>v>.7?'#6ee7a0':v>.3?'#ffd54a':'#ff6b7d';
+ return`<div class="mSt" style="margin-top:14px">Mono compatibility (how well left and right agree, 1 = identical)</div><div class="mG" style="margin-top:6px">${c.map((v,i)=>`<div><b style="color:${cl(v)}">${v.toFixed(2)}</b><small>${nm[i]}</small></div>`).join('')}</div>
+  <div class="mSt">In mono it loses <b>${Math.max(0,m.monoDrop).toFixed(1)} dB</b>${m.monoDrop>3?' (too much)':' (fine)'}.</div>`}
 function showAnalysis(){
  const el=$('#msAn');if(!el||!A)return;
  const m=A.m,ad=advice(m,M.tgt);el.style.display='block';
  el.innerHTML=`<h4>REPORT · ${A.title}</h4><div class="mG">${grid(m,M.tgt)}</div><div class="mV ${ad.lvl}">${ad.html}</div>
-  <div class="mSt" style="margin-top:12px">Tonal balance (bass → treble)</div><canvas id="msSp"></canvas><div class="mSt" style="margin-top:12px">Loudness over time</div><canvas id="msLd"></canvas>`;
- drawSpec($('#msSp'),m.sp,OUT&&OUT.m.sp);drawLoud($('#msLd'),m.short,TARGETS[M.tgt][1])}
+  <div class="mSt" style="margin-top:12px">Tonal balance (bass → treble)</div><canvas id="msSp"></canvas><div class="mSt" style="margin-top:12px">Loudness over time</div><canvas id="msLd"></canvas>${tonalHTML(m)}${monoHTML(m)}`;
+ drawSpec($('#msSp'),m.sp,OUT&&OUT.m.sp,REF&&REF.m.sp);drawLoud($('#msLd'),m.short,curT())}
 function showResult(){
  const el=$('#msOut');if(!el)return;if(!OUT){el.style.display='none';return}
- const a=A.m,b=OUT.m,T=TARGETS[M.tgt];el.style.display='block';
+ const a=A.m,b=OUT.m,T=TARGETS[M.tgt].slice();T[1]=curT();el.style.display='block';
  el.innerHTML=`<h4>RESULT</h4><div class="mG">
   <div><b>${n1(a.I)} → ${n1(b.I)}</b><small>LUFS before → after</small></div><div class="${b.tp<=T[2]+.05?'ok':'warn'}"><b>${n1(a.tp)} → ${n1(b.tp)}</b><small>True peak (dB)</small></div><div><b>${a.plr.toFixed(1)} → ${b.plr.toFixed(1)}</b><small>Punch (PLR)</small></div></div>
   <div class="mV ok">Mastered to ${n1(b.I)} LUFS for ${E(T[0])}. The yellow line in the spectrum above shows the new tonal balance.</div>
-  <div class="mCh" style="margin-top:12px"><button id="msABa">A · Before</button><button id="msABb" class="on">B · After</button><button id="msMt" class="${M.match?'on':''}">🔉 Volume matched</button></div>
+  <div class="mCh" style="margin-top:12px"><button id="msABa">A · Before</button><button id="msABb" class="on">B · After</button>${REF?'<button id="msABr">R · Reference</button>':''}<button id="msMt" class="${M.match?'on':''}">🔉 Volume matched</button><button id="msMo" class="${pb.mono?'on':''}">🔈 Mono</button></div>
   <input type="range" id="msSk" min="0" max="1000" value="0">
   <div class="mAct"><button class="pr" id="msPl">▶ Play</button><button id="msSave">💾 Save to my music</button></div>
-  <div class="mSt">Volume matched means Before and After play at the same loudness, so you hear quality — not just “louder”.</div>`;
+  <div class="mSt">Volume matched means Before, After and Reference play at the same loudness, so you hear quality, not just “louder”. Mono sums left and right like a single phone speaker.</div>`;
  $('#msABa').onclick=()=>{pb.ab='a';const w=pb.on;stopPlay();setPb();if(w)startPlay()};$('#msABb').onclick=()=>{pb.ab='b';const w=pb.on;stopPlay();setPb();if(w)startPlay()};
+ const rb=$('#msABr');if(rb)rb.onclick=()=>{pb.ab='r';const w=pb.on;stopPlay();setPb();if(w)startPlay()};
+ $('#msMo').onclick=e=>{pb.mono=!pb.mono;e.currentTarget.classList.toggle('on',pb.mono);const w=pb.on;stopPlay();if(w)startPlay()};
  $('#msMt').onclick=e=>{M.match=!M.match;sv();e.currentTarget.classList.toggle('on',M.match);const w=pb.on;stopPlay();if(w)startPlay()};
  $('#msPl').onclick=()=>pb.on?stopPlay():startPlay();
- $('#msSk').oninput=e=>{const d=(pb.ab==='a'?A.buf:OUT.buf).duration,w=pb.on;stopPlay();pb.off=d*e.target.value/1000;if(w)startPlay()};
+ $('#msSk').oninput=e=>{const d=(pb.ab==='a'?A.buf:pb.ab==='r'&&REF?REF.buf:OUT.buf).duration,w=pb.on;stopPlay();pb.off=d*e.target.value/1000;if(w)startPlay()};
  $('#msSave').onclick=saveOut;setPb();showAnalysis()}
 
 async function doAnalyze(){
  if(busy)return;const so=S.songs.find(x=>x.id===M.song);if(!so)return toast('Choose a song first');
- busy=true;stopPlay();OUT=null;pb={t0:0,off:0,on:false,ab:'b'};lock(true);
+ busy=true;stopPlay();OUT=null;pb={t0:0,off:0,on:false,ab:'b',mono:pb.mono};lock(true);
  try{status(.05,'Reading the song…');await sleep(20);const buf=await loadSong(so.id),ch=chans(buf);
   const m=await analyze(ch,buf.sampleRate,t=>status(.4,t));A={id:so.id,title:E(so.title||so.name),name:so.title||so.name,buf,ch,sr:buf.sampleRate,m};
-  showAnalysis();showResult();$('#msSet').style.display='block'}
+  REF=null;$('#msRo').innerHTML='';showAnalysis();showResult();$('#msSet').style.display='block';$('#msRc').style.display='block'}
  catch(e){toast('Could not read this song. Try a WAV or MP3 saved in your library.')}
+ busy=false;lock(false);idle()}
+const bandAvg=(sp,a,b)=>{let s=0,c=0;for(let i=a;i<=b;i++){s+=sp[i];c++}return s/c};
+function toneMatch(){const m=A.m.sp,r=REF.m.sp,dm=bandAvg(m,14,20),dr=bandAvg(r,14,20),d=i=>(r[i]-dr)-(m[i]-dm),av=(a,b)=>{let s=0;for(let i=a;i<=b;i++)s+=d(i);return s/(b-a+1)},q=v=>Math.round(Math.max(-6,Math.min(6,v*.7))*2)/2;
+ return{lo:q(av(3,10)),mid:q(av(16,23)),hi:q(av(25,29))}}
+function showRef(){
+ const el=$('#msRo');if(!el||!A||!REF)return;const a=A.m,r=REF.m,tm=toneMatch(),df=a.tonal.map((v,i)=>v-r.tonal[i]);
+ const words=TG.map(([nm],i)=>Math.abs(df[i])>=2?`${nm} is ${Math.abs(df[i]).toFixed(1)} dB ${df[i]>0?'stronger':'weaker'}`:null).filter(Boolean);
+ el.innerHTML=`<table class="mRt"><tr><th></th><th>Your song</th><th>Reference</th></tr>
+  <tr><td>Loudness (LUFS)</td><td>${n1(a.I)}</td><td>${n1(r.I)}</td></tr><tr><td>True peak (dB)</td><td>${n1(a.tp)}</td><td>${n1(r.tp)}</td></tr>
+  <tr><td>Punch (PLR)</td><td>${a.plr.toFixed(1)}</td><td>${r.plr.toFixed(1)}</td></tr><tr><td>Stereo match</td><td>${a.corr.toFixed(2)}</td><td>${r.corr.toFixed(2)}</td></tr><tr><td>Mono loss (dB)</td><td>${Math.max(0,a.monoDrop).toFixed(1)}</td><td>${Math.max(0,r.monoDrop).toFixed(1)}</td></tr></table>
+  <div class="mV ok" style="margin-top:10px">${words.length?'Compared with the reference: '+words.join(', ')+'.':'The tonal balance is already close to the reference.'} The white dashed line in the spectrum shows the reference.</div>
+  <div class="mAct"><button id="msRt">🎯 Match tone (bass ${tm.lo>0?'+':''}${tm.lo}, mids ${tm.mid>0?'+':''}${tm.mid}, treble ${tm.hi>0?'+':''}${tm.hi})</button><button id="msRl">🔊 Match loudness (${n1(Math.max(-18,Math.min(-8,r.I)))} LUFS)</button></div>
+  <div class="mSt">These move the sliders above to a starting point. Press “Master it” to hear the result. Tone is moved only 70% of the way and by at most 6 dB, so it never over-corrects.</div>`;
+ $('#msRt').onclick=()=>{Object.assign(M,tm,{pre:'Reference',genre:''});sv();$('#msSet').scrollIntoView({behavior:'smooth'});buildSync();toast('Tone set from the reference. Press Master it')};
+ $('#msRl').onclick=()=>{M.lufs=Math.max(-18,Math.min(-8,Math.round(r.I*2)/2));M.genre='';sv();buildSync();toast('Loudness set to '+M.lufs+' LUFS. Press Master it')}}
+function buildSync(){[['Lo','lo',' dB'],['Mi','mid',' dB'],['Hi','hi',' dB'],['Gl','glue','%'],['Wi','width','%']].forEach(([i,k,u])=>{$('#ms'+i).value=M[k];$('#ms'+i+'v').textContent=M[k]+u});
+ $('#msLu').value=curT();$('#msLuv').textContent=curT()+' LUFS';const l=$('#msLuw');if(l)l.textContent=curT()>-9?'Louder than −9 LUFS costs punch and streaming apps turn it down anyway.':'';
+ chips('#msPre',Object.keys(PRESETS).map(k=>[k,k]),M.pre,k=>{Object.assign(M,PRESETS[k],{pre:k,genre:''});sv();buildSync()});chips('#msGn',Object.keys(GENRES).map(k=>[k,GENRES[k][0]]),M.genre,k=>{Object.assign(M,GENRES[k][1],{genre:k,pre:GENRES[k][0],lufs:GENRES[k][2]});sv();buildSync();if(A)showAnalysis()})}
+async function doRef(){
+ if(busy||!A)return;const so=S.songs.find(x=>x.id===M.ref);if(!so)return toast('Choose a reference song first');
+ busy=true;stopPlay();lock(true);
+ try{status(.05,'Reading the reference…');await sleep(20);const buf=await loadSong(so.id),ch=chans(buf);const m=await analyze(ch,buf.sampleRate,t=>status(.5,t));
+  REF={id:so.id,title:so.title||so.name,buf,m};showRef();showAnalysis();showResult()}
+ catch(e){toast('Could not read the reference. Try a WAV or MP3 saved in your library.')}
  busy=false;lock(false);idle()}
 async function doMaster(){
  if(busy||!A)return;busy=true;stopPlay();lock(true);
  try{const p={lo:M.lo,mid:M.mid,hi:M.hi,glue:M.glue,width:M.width};
-  const r=await master(A.ch,A.sr,p,M.tgt,t=>status(.5,t));status(.9,'Checking the result…');await sleep(10);
-  const m=await analyze(r.ch,A.sr);OUT={ch:r.ch,buf:toBuf(r.ch,A.sr),m};pb={t0:0,off:0,on:false,ab:'b'};showResult();toast('Mastered ✅ Press play and flip between Before and After')}
+  const r=await master(A.ch,A.sr,p,M.tgt,t=>status(.5,t),curT());status(.9,'Checking the result…');await sleep(10);
+  const m=await analyze(r.ch,A.sr);OUT={ch:r.ch,buf:toBuf(r.ch,A.sr),m};pb={t0:0,off:0,on:false,ab:'b',mono:pb.mono};showResult();toast('Mastered ✅ Press play and flip between Before and After')}
  catch(e){toast('Could not master this song. Try a shorter one.')}
  busy=false;lock(false);idle()}
 async function saveOut(){
@@ -216,7 +274,7 @@ async function saveOut(){
  try{const nm=(t.replace(/[\\/:*?"<>|]/g,'').trim()||'Mastered'),f=new File([wav(OUT.ch,A.sr)],nm+'.wav',{type:'audio/wav'});await addFiles([f],'file');
   const s=S.songs.find(x=>x.name===f.name&&x.size===f.size);if(s){s.title=t;s.artist='Me (LB Mastering)';s.album='My Songs';await dbPut(s)}toast('Saved! Find it in Music → My Songs. Use 📦 Export for MP3.');refresh()}
  catch(e){toast('Could not save. Phone storage may be full.')}}
-function lock(b){['msGo','msMa'].forEach(i=>{const e=$('#'+i);if(e)e.disabled=b})}
+function lock(b){['msGo','msMa','msRg'].forEach(i=>{const e=$('#'+i);if(e)e.disabled=b})}
 
 function build(){
  const b=$('#msBody');if(!b)return;built=true;
@@ -224,22 +282,33 @@ function build(){
   <div class="mBar" id="msBar"><i></i></div><div class="mSt" id="msSt"></div></div>
   <div class="mc" id="msAn" style="display:none"></div>
   <div class="mc" id="msSet" style="display:none"><h4>2 · MASTER IT</h4>
-   <div class="mSt" style="margin:0 0 4px">Style</div><div class="mCh" id="msPre"></div>
+   <div class="mSt" style="margin:0 0 4px">Genre starting point (you can still change everything)</div><div class="mCh" id="msGn"></div>
+   <div class="mSt" style="margin:8px 0 4px">Style</div><div class="mCh" id="msPre"></div>
    <div class="mSt" style="margin:8px 0 4px">Aim for</div><div class="mCh" id="msTg"></div>
+   <div class="rl"><span>Loudness</span><input type="range" id="msLu" min="-18" max="-8" step=".5" value="-14"><b id="msLuv"></b></div><div class="mSt" id="msLuw" style="margin:-2px 0 6px"></div>
    <div class="rl"><span>Bass</span><input type="range" id="msLo" min="-6" max="6" step=".5" value="${M.lo}"><b id="msLov">${M.lo} dB</b></div>
    <div class="rl"><span>Mids / vocal</span><input type="range" id="msMi" min="-6" max="6" step=".5" value="${M.mid}"><b id="msMiv">${M.mid} dB</b></div>
    <div class="rl"><span>Treble</span><input type="range" id="msHi" min="-6" max="6" step=".5" value="${M.hi}"><b id="msHiv">${M.hi} dB</b></div>
    <div class="rl"><span>Glue</span><input type="range" id="msGl" min="0" max="100" value="${M.glue}"><b id="msGlv">${M.glue}%</b></div>
    <div class="rl"><span>Stereo width</span><input type="range" id="msWi" min="50" max="150" value="${M.width}"><b id="msWiv">${M.width}%</b></div>
    <div class="mAct"><button class="pr" id="msMa">✨ Master it</button></div></div>
+  <div class="mc" id="msRc" style="display:none"><h4>3 · COMPARE WITH A REFERENCE (OPTIONAL)</h4><div class="mSt" style="margin:0 0 6px">Pick a finished song you want yours to sound like. Your song stays untouched; you only get measurements and one-tap matches.</div><select id="msRef"></select><div class="mAct"><button id="msRg">🔍 Analyze reference</button></div><div id="msRo"></div></div>
   <div class="mc" id="msOut" style="display:none"></div>`;
  songOpts();
- const pr=()=>chips('#msPre',Object.keys(PRESETS).map(k=>[k,k]),M.pre,k=>{Object.assign(M,PRESETS[k],{pre:k});sv();build2()}),tg=()=>chips('#msTg',Object.keys(TARGETS).map(k=>[k,TARGETS[k][0]+' ('+TARGETS[k][1]+')']),M.tgt,k=>{M.tgt=k;sv();tg();if(A){showAnalysis()}});
- function build2(){[['Lo','lo',' dB'],['Mi','mid',' dB'],['Hi','hi',' dB'],['Gl','glue','%'],['Wi','width','%']].forEach(([i,k,u])=>{$('#ms'+i).value=M[k];$('#ms'+i+'v').textContent=M[k]+u});pr()}
- pr();tg();
+ const gn=()=>chips('#msGn',Object.keys(GENRES).map(k=>[k,GENRES[k][0]]),M.genre,k=>{Object.assign(M,GENRES[k][1],{genre:k,pre:GENRES[k][0],lufs:GENRES[k][2]});sv();build2();if(A)showAnalysis()}),
+  pr=()=>chips('#msPre',Object.keys(PRESETS).map(k=>[k,k]),M.pre,k=>{Object.assign(M,PRESETS[k],{pre:k,genre:''});sv();build2()}),tg=()=>chips('#msTg',Object.keys(TARGETS).map(k=>[k,TARGETS[k][0]+' ('+TARGETS[k][1]+')']),M.tgt,k=>{M.tgt=k;M.lufs=TARGETS[k][1];M.genre='';sv();tg();build2();if(A){showAnalysis()}});
+ const lu=()=>{$('#msLu').value=curT();$('#msLuv').textContent=curT()+' LUFS';$('#msLuw').textContent=curT()>-9?'Louder than −9 LUFS costs punch and streaming apps turn it down anyway.':curT()<-15?'Quiet and dynamic. Fine for acoustic or gospel, but it may sound soft next to other songs.':''};
+ function build2(){[['Lo','lo',' dB'],['Mi','mid',' dB'],['Hi','hi',' dB'],['Gl','glue','%'],['Wi','width','%']].forEach(([i,k,u])=>{$('#ms'+i).value=M[k];$('#ms'+i+'v').textContent=M[k]+u});pr();gn();lu()}
+ pr();gn();tg();lu();
+ $('#msLu').oninput=e=>{M.lufs=+e.target.value;M.genre='';sv();lu();if(A)showAnalysis()};
  [['Lo','lo',' dB'],['Mi','mid',' dB'],['Hi','hi',' dB'],['Gl','glue','%'],['Wi','width','%']].forEach(([i,k,u])=>$('#ms'+i).oninput=e=>{M[k]=+e.target.value;M.pre='Custom';$('#ms'+i+'v').textContent=M[k]+u;sv()});
- $('#msSong').onchange=e=>{M.song=e.target.value;sv()};$('#msGo').onclick=doAnalyze;$('#msMa').onclick=doMaster}
+ $('#msSong').onchange=e=>{M.song=e.target.value;sv()};$('#msGo').onclick=doAnalyze;$('#msMa').onclick=doMaster;
+ $('#msRef').onchange=e=>{M.ref=e.target.value;sv()};$('#msRg').onclick=doRef}
 
-window.LBMS={analyze,master,energies,loudness,limit,peaks};   // exposed for testing
+/* used by Song Lab: master a finished AudioBuffer with a genre starting point (or tone params). Returns a new AudioBuffer. */
+async function masterBuffer(buf,key,onProg,lite){
+ const g=GENRES[key];if(!g)return buf;const sr=buf.sampleRate,ch=[buf.getChannelData(0),buf.numberOfChannels>1?buf.getChannelData(1):buf.getChannelData(0)];
+ const r=await master(ch,sr,lite?Object.assign({},g[1],{glue:0}):g[1],'spotify',t=>onProg&&onProg(t),g[2]),n=r.ch[0].length,o=new OAC(2,n,sr).createBuffer(2,n,sr);o.copyToChannel(r.ch[0],0);o.copyToChannel(r.ch[1],1);return o}
+window.LBMS={analyze,master,energies,loudness,limit,peaks,masterBuffer,GENRES,TARGETS,bandCorr,tonal6,chans};   // exposed for testing and Song Lab
 R.ms=()=>{if(!built)build();else if(!busy)songOpts()};
 })();
