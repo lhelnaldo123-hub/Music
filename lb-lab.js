@@ -206,9 +206,9 @@ mpEl.querySelector('#lbMiniP').onclick=()=>{const b=mpEl.querySelector('#lbMiniP
  else if(MPK===2){if(MPP){MPP=0;b.textContent='⏸';OA.play().catch(()=>{})}else{MPP=1;b.textContent='▶';OA.pause()}}};
 mpEl.querySelector('#lbMiniX').onclick=()=>{stopL();try{OA.pause()}catch(e){}if(LC&&LC.state==='suspended')try{LC.resume()}catch(e){}mpHide()};
 const save=()=>{const l=LS('labp',[]).filter(x=>x.id!==P.id);l.unshift(P);SV('labp',l)};
-const newSec=type=>({id:'s'+Date.now()+Math.random().toString(36).slice(2,5),type,bars:{verse:16,chorus:8,bridge:8,intro:4,outro:4}[type],lyrics:'',take:null,ref:null});
+const newSec=type=>({id:'s'+Date.now()+Math.random().toString(36).slice(2,5),type,bars:{verse:32,chorus:16,bridge:16,intro:8,outro:8}[type],lyrics:'',take:null,ref:null});
 function autoLen(p){const T=p.target||240,bar=240/p.beat.bpm,tot=()=>p.sections.reduce((a,s)=>a+s.bars,0)*bar;let g=0;
- while(tot()<T&&g++<60){let ch=false;for(const s of p.sections){if(tot()>=T)break;const mx=s.type==='verse'?32:s.type==='chorus'?16:s.type==='bridge'?16:8;if(s.bars<mx){s.bars+=4;ch=true}}
+ while(tot()<T&&g++<60){let ch=false;for(const s of p.sections){if(tot()>=T)break;const mx=s.type==='verse'?64:s.type==='chorus'?32:s.type==='bridge'?32:16;if(s.bars<mx){s.bars+=4;ch=true}}
   if(!ch){const i=p.sections.findIndex(s=>s.type==='outro');p.sections.splice(i<0?p.sections.length:i,0,newSec('verse'))}}}
 function newProject(){const p={id:'p'+Date.now(),name:'My song',artist:'Me',beat:{kind:'gen',style:'boombap',bpm:90,key:0,mode:'m'},bg:{},vol:{beat:80,voc:100},fx:'Clean Studio',sync:100,target:240,
  sections:['intro','verse','chorus','verse','chorus','outro'].map(newSec)};autoLen(p);return p}
@@ -264,7 +264,7 @@ async function loadExt(B,must){if(EXT[B.id])return;let blob;try{
 async function ensureBeat(p){const B=p.beat;if(B.kind==='ext')await loadExt(B,true);for(const sc of p.sections)if(sc.x)await loadExt(sc.x,false)}
 async function takeBuf(id){if(TB[id])return TB[id];const r=await kvGet('take_'+id);if(!r)return null;return TB[id]=await dec(await r.blob.arrayBuffer())}
 async function guideBuf(i){await ensureBeat(P);const sec=P.sections[i],s0=secStart(P,i),k=JSON.stringify([P.beat,P.bg,sec.type,sec.bars,P.beat.kind==='ext'?s0:0,sec.mix||'full',P.beat.kind==='ext'?beatOffs(P)[i]:0,sec.x||0,sec.at||0,P.vol.beat,isLite()]);
- if(GUIDE.has(k))return GUIDE.get(k);const b=await renderWin(P,s0,s0+sec.bars*240/P.beat.bpm);if(GUIDE.size>8)GUIDE.clear();GUIDE.set(k,b);return b}
+ if(GUIDE.has(k))return GUIDE.get(k);const b=await renderWin(P,s0,s0+sec.bars*240/P.beat.bpm);if(GUIDE.size>(sec.bars>32?1:8))GUIDE.clear();GUIDE.set(k,b);return b}
 function playBuf(buf){stopL();const c=lc(),s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.start();LP=[s];s.onended=()=>{if(LP[0]===s){LP=[];mpHide()}};mpShow(1,'🎧 Beat preview')}
 function listenTake(guide,vb,off){stopL();const c=lc(),b=c.createBufferSource();b.buffer=guide;b.connect(c.destination);const v=c.createBufferSource();v.buffer=vb;const g=c.createGain();g.gain.value=1.3;v.connect(g);g.connect(c.destination);const t=c.currentTime+.1;b.start(t);v.start(t,Math.min(off,vb.duration-.01));LP=[b,v];let n=2;[b,v].forEach(x=>x.onended=()=>{if(LP.includes(x)&&--n<=0){LP=[];mpHide()}});mpShow(1,'🎧 Part preview')}
 
@@ -294,7 +294,7 @@ function deEss(x,sr){
 function DE(b){if(!DEESS||!b)return b;let r=DSC.get(b);if(r)return r;
  try{r=new OfflineAudioContext(b.numberOfChannels,b.length,b.sampleRate).createBuffer(b.numberOfChannels,b.length,b.sampleRate);for(let c=0;c<b.numberOfChannels;c++)r.copyToChannel(deEss(b.getChannelData(c),b.sampleRate),c)}catch(e){return b}
  DSC.set(b,r);return r}
-function vchain(oc,M,p){const fx=FX[p.fx]||FX['Clean Studio'],inp=oc.createGain(),bq=(type,f,gain,q)=>{const x=oc.createBiquadFilter();x.type=type;x.frequency.value=f;if(gain!=null)x.gain.value=gain;if(q)x.Q.value=q;return x};
+function vchain(oc,M,p){const fx=Object.assign({},FX[p.fx]||FX['Clean Studio'],p.fxo||{}),inp=oc.createGain(),bq=(type,f,gain,q)=>{const x=oc.createBiquadFilter();x.type=type;x.frequency.value=f;if(gain!=null)x.gain.value=gain;if(q)x.Q.value=q;return x};
  const hp=bq('highpass',95),e1=bq('peaking',300,-2,1),e2=bq('peaking',3000,fx.pres,.9),e3=bq('highshelf',10000,fx.air),e4=bq('lowshelf',200,fx.warm);
  const cm=oc.createDynamicsCompressor();cm.threshold.value=-26;cm.ratio.value=4;cm.knee.value=10;cm.attack.value=.006;cm.release.value=.18;
  const out=oc.createGain();out.gain.value=p.vol.voc/100*1.2;
@@ -448,7 +448,7 @@ function makerSheet(){const w=document.createElement('div'),R5=[['k','Kick'],['s
 /* ---- Lab page ---- */
 const sel=(f,opts,val,i)=>`<select data-f="${f}"${i!=null?` data-i="${i}"`:''}>${opts.map(([v,l])=>`<option value="${v}"${String(v)===String(val)?' selected':''}>${l}</option>`).join('')}</select>`;
 function secHTML(s,i){const bar=240/P.beat.bpm,tk=tkOf(s),src=P.sections.slice(0,i).find(x=>x.type===s.type&&x.take&&x.id!==s.id),si=src?P.sections.indexOf(src):-1;
- return`<div class="lc"><div class="lh"><b>${secName(i)}</b>${sel('bars',[4,8,12,16,20,24,28,32].map(n=>[n,n+' bars']),s.bars,i)}<span class="mut">${fm(s.bars*bar)}</span><button class="ib" data-a="up" data-i="${i}">⬆</button><button class="ib" data-a="dn" data-i="${i}">⬇</button><button class="ib" data-a="rm" data-i="${i}">✕</button></div>
+ return`<div class="lc"><div class="lh"><b>${secName(i)}</b>${sel('bars',[4,8,12,16,20,24,28,32,40,48,56,64].map(n=>[n,n+' bars']),s.bars,i)}<span class="mut">${fm(s.bars*bar)}</span><button class="ib" data-a="up" data-i="${i}">⬆</button><button class="ib" data-a="dn" data-i="${i}">⬇</button><button class="ib" data-a="rm" data-i="${i}">✕</button></div>
  <textarea data-f="lyr" data-i="${i}" rows="2" placeholder="Write your lyrics here (optional)…">${E(s.lyrics)}</textarea>
  <div class="ok">${s.ref?'🔁 Using '+secName(P.sections.findIndex(x=>x.id===s.ref)):tk?'✅ Recorded ('+fm(tk.dur)+')':'<span class="mut">No vocal yet</span>'}</div>
  <div class="lrow">${s.ref?`<button class="lbtn" data-a="own" data-i="${i}">🎤 Sing a new one</button>`:`<button class="lbtn rec" data-a="rec" data-i="${i}">🎙 ${tk?'Re-record':'Record'}</button>`}${tk?`<button class="lbtn" data-a="ls" data-i="${i}">▶ Listen</button>`:''}${tk&&!s.ref?`<button class="lbtn" data-a="del" data-i="${i}">🗑</button>`:''}${!s.ref&&si>=0&&!s.take?`<button class="lbtn" data-a="reuse" data-i="${i}" data-v="${src.id}">🔁 Reuse ${secName(si)}</button>`:''}</div>${tk&&!s.ref?`<div class="lrow"><button class="lbtn" data-a="punch" data-i="${i}">✂ Redo a bit</button><button class="lbtn" data-a="bk" data-i="${i}">➕ Backing vocal</button></div>`:tk?`<div class="lrow"><button class="lbtn" data-a="bk" data-i="${i}">➕ Backing vocal</button></div>`:''}${(s.bk||[]).length?`<div class="lrow"><span class="mut">🎶 Backing:</span>${s.bk.map((b,k)=>`<button class="lbtn" data-a="delbk" data-i="${i}" data-v="${k}">✕ Remove ${k+1}</button>`).join('')}</div>`:''}${beatCtl(s,i)}</div>`}
@@ -483,13 +483,14 @@ function renderLab(){if(BUSY)return;fixP(P);const r=$('#lab');
   <div class="lrow"><span class="mut">Target length</span>${sel('target',[[120,'2 min'],[180,'3 min'],[240,'4 min'],[300,'5 min'],[360,'6 min'],[480,'8 min'],[600,'10 min']],TG)}${tot<TG?'<button class="lbtn" data-a="long">⏱ Make it '+Math.round(TG/60)+'+ min</button>':''}</div></div>
  ${gen?`<div class="lc"><b>🎚 Background music</b><div class="chips" style="margin:10px 0 0">${bgs.map(([k,l])=>`<button class="chip${P.bg[k]?' on':''}" data-a="bg" data-v="${k}">${l}</button>`).join('')}</div></div>`:`<div class="lc"><b>🎚 Background music</b><p class="mut" style="margin:6px 0">You are using your own beat, so it plays exactly as it is. The app adds nothing on top of it.</p></div>`}
  <div class="lc"><b>🎤 Studio voice effect</b><div class="chips" style="margin:10px 0 0">${Object.keys(FX).map(k=>`<button class="chip${P.fx===k?' on':''}" data-a="fx" data-v="${k}">${k}</button>`).join('')}</div>
+  ${(()=>{const e=Object.assign({},FX[P.fx]||FX['Clean Studio'],P.fxo||{});return`<div class="fx"><span>Echo</span><input type="range" data-f="fxe" min="0" max="50" value="${Math.round(e.echo*100)}"><b>${Math.round(e.echo*100)}%</b></div><div class="fx"><span>Reverb</span><input type="range" data-f="fxr" min="0" max="50" value="${Math.round(e.rev*100)}"><b>${Math.round(e.rev*100)}%</b></div><div class="fx"><span>Doubling</span><input type="range" data-f="fxd" min="0" max="60" value="${Math.round(e.dbl*100)}"><b>${Math.round(e.dbl*100)}%</b></div><p class="mut" style="margin:6px 0 0;font-size:12px">Fine-tune the effect above. Echo is the repeats after your words, Reverb is the room, Doubling is the faint second voice. Set all three to 0 for a dry voice. Tap “Hear my voice” above to check it.</p>`})()}
   <b style="display:block;margin-top:14px">⚙ Mix</b><div class="chips" style="margin:8px 0 0"><button class="chip${P.auto!==false?' on':''}" data-a="auto" data-v="1">✨ Auto (recommended)</button><button class="chip${P.auto===false?' on':''}" data-a="auto" data-v="0">🎚 Custom</button></div>
   ${P.auto===false?mixRows():'<p class="mut">Auto levels your voice and sets the beat, lead and backing volumes so it sounds like a normal song. Pick Custom to set them yourself.</p>'}
   <div class="fx"><span>Mic sync</span><input type="range" data-f="sy" min="0" max="400" step="10" value="${P.sync}"><b>${P.sync}ms</b></div>
   <p class="mut">If your voice sounds late against the beat, raise Mic sync (Bluetooth needs more).</p></div>
  <div class="lc"><b>🎭 Voice pitch</b><p class="mut" style="margin:6px 0">Still your voice, just deeper (bass) or higher (girl, chipmunk). Pick one, or pull the slider.</p><div class="chips" style="margin:8px 0">${[[-6,'Deep bass'],[-3,'Deeper'],[0,'Normal'],[3,'Higher'],[5,'Girl'],[8,'Chipmunk']].map(([v,l])=>`<button class="chip${(P.vp||0)===v?' on':''}" data-a="vp" data-v="${v}">${l}</button>`).join('')}</div><div style="display:flex;align-items:center;gap:8px"><input type="range" data-f="vp" min="-12" max="12" step="1" value="${P.vp||0}" style="flex:1;min-width:0"><b style="width:56px;text-align:right;font-size:12px">${(P.vp||0)>0?'+':''}${P.vp||0} st</b></div><button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (15s)</button></div>
  <div class="lc"><b>🎤 Voice tuning (auto-tune)</b><p class="mut" style="margin:6px 0">Pulls your voice into the song's key (${KEYS[B.key||0]} ${B.mode==='M'?'major':'minor'} — change it above). Natural fixes only off notes and keeps your style. Studio is firmer. Hard is the famous robotic auto-tune sound.</p><div class="chips" style="margin:10px 0 0">${[[0,'Off'],[.5,'Natural'],[.8,'Studio'],[1,'Hard']].map(([v,l])=>`<button class="chip${(P.tune||0)===v?' on':''}" data-a="tune" data-v="${v}">${l}</button>`).join('')}</div></div>
-  <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['pro','Pro'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'clean')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div></div>
+  <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share. Or pick your genre for a starting point.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['pro','Pro'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'clean')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div>${window.LBMS&&LBMS.GENRES?`<div class="chips" style="margin:8px 0 0">${Object.keys(LBMS.GENRES).map(k=>`<button class="chip${P.master==='g:'+k?' on':''}" data-a="mas" data-v="g:${k}">${LBMS.GENRES[k][0]}</button>`).join('')}</div>`:''}</div>
   <label class="mut" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" data-lite ${isLite()?'checked':''}> ⚡ Lite mode – much faster song making + smaller file (for old phones). Mastering uses a quick version.</label>
  <button class="lbtn" data-a="prev" style="width:100%;padding:14px;margin-bottom:10px">▶ Preview with my settings (about 15-20s)</button>
  <button class="lbtn pr" data-a="create" style="width:100%;padding:16px;font-size:16px">🎶 Create my song</button>
@@ -497,9 +498,9 @@ function renderLab(){if(BUSY)return;fixP(P);const r=$('#lab');
 function setField(t){const f=t.dataset.f,i=+t.dataset.i,v=t.value;if(!P)return;
  if(f==='name')P.name=v;else if(f==='artist')P.artist=v;else if(f==='bpm')P.beat.bpm=Math.max(50,Math.min(200,+v||90));
  else if(f==='key')P.beat.key=+v;else if(f==='mode')P.beat.mode=v;else if(f==='bars')P.sections[i].bars=+v;else if(f==='lyr')P.sections[i].lyrics=v;else if(f==='mix')P.sections[i].mix=v;
- else if(f==='target'){P.target=+v;autoLen(P)}else if(f==='vb')P.vol.beat=+v;else if(f==='vv')P.vol.voc=+v;else if(f==='vk')P.vol.bk=+v;else if(f==='sy')P.sync=+v;else if(f==='vp')P.vp=+v;
+ else if(f==='target'){P.target=+v;autoLen(P)}else if(f==='vb')P.vol.beat=+v;else if(f==='vv')P.vol.voc=+v;else if(f==='vk')P.vol.bk=+v;else if(f==='sy')P.sync=+v;else if(f==='vp')P.vp=+v;else if(f==='fxe'||f==='fxr'||f==='fxd'){P.fxo=Object.assign({},P.fxo||{});P.fxo[f==='fxe'?'echo':f==='fxr'?'rev':'dbl']=+v/100}
   else if(f==='at'){const n=Math.floor(+v);P.sections[i].at=n>=1?n:null}else if(f==='xat'){const x=P.sections[i].x;if(x)x.at=Math.max(1,Math.floor(+v)||1)}else if(f==='xvol'){const x=P.sections[i].x;if(x)x.vol=+v}else return;
- save();if(['vb','vv','vk','sy','xvol','vp'].includes(f)){const b=t.parentElement.querySelector('b');if(b)b.textContent=f==='vp'?((+v>0?'+':'')+v+' st'):v+(f==='sy'?'ms':'%')}
+ save();if(['vb','vv','vk','sy','xvol','vp','fxe','fxr','fxd'].includes(f)){const b=t.parentElement.querySelector('b');if(b)b.textContent=f==='vp'?((+v>0?'+':'')+v+' st'):v+(f==='sy'?'ms':'%')}
  if(f==='bpm'||f==='bars'||f==='target'||f==='at'||f==='xat')renderLab()}
 async function act(a,i,v){i=+i;
  if(a==='new'){stopL();if(RES){try{URL.revokeObjectURL(RES.url)}catch(e){}}P=newProject();RES=null;save();renderLab();window.scrollTo(0,0)}
@@ -516,7 +517,7 @@ async function act(a,i,v){i=+i;
  else if(a==='del'){const s=P.sections[i];if(s.take){await kvDel('take_'+s.take.id);s.take=null;save();renderLab()}}
  else if(a==='reuse'){P.sections[i].ref=v;save();renderLab()}else if(a==='own'){P.sections[i].ref=null;save();renderLab()}
  else if(a==='long'){autoLen(P);save();renderLab()}
- else if(a==='bg'){P.bg[v]=!P.bg[v];save();renderLab()}else if(a==='fx'){P.fx=v;save();renderLab()}
+ else if(a==='bg'){P.bg[v]=!P.bg[v];save();renderLab()}else if(a==='fx'){P.fx=v;P.fxo=null;save();renderLab()}
  else if(a==='mute'){P.mute[v]=!P.mute[v];save();renderLab()}
  else if(a==='solo'){P.solo=P.solo===v?null:v;save();renderLab()}
  else if(a==='tune'){P.tune=+v;save();renderLab()}
@@ -637,7 +638,13 @@ async function eqComp(buf,M,onProg){
  if(onProg&&oc.suspend){const T=buf.length/buf.sampleRate,st=Math.max(2,T/10);for(let t=st;t<T-.5;t+=st){const q=Math.floor(t*buf.sampleRate/128)*128/buf.sampleRate;try{oc.suspend(q).then(()=>{onProg(q/T);oc.resume()}).catch(()=>{})}catch(x){}}}
  return oc.startRendering()}
 /* Mastering: tone + glue compression (skipped on Lite phones), then loudness match + safe limiter (always, it is fast) */
-async function masterBuf(buf,mode,onProg){const M=MAS[mode];if(!M)return buf;const P_=f=>onProg&&onProg(f);
+async function masterBuf(buf,mode,onProg){const P_=f=>onProg&&onProg(f);
+ if(typeof mode==='string'&&mode.startsWith('g:')){
+  /* genre starting points: same engine as the Mastering page (tone + glue + width, then exact loudness and a true-peak limiter) */
+  try{if(window.LBMS&&LBMS.masterBuffer&&LBMS.GENRES[mode.slice(2)]){P_(.05);const nb=await LBMS.masterBuffer(buf,mode.slice(2),t=>{const m=/(\d)\/5/.exec(t||'');P_(m?.35+.13*(+m[1]):.2)},isLite());P_(1);nb.__m=1;return nb}}
+  catch(e){console.warn('Genre mastering failed, using Pro',e)}
+  mode='pro'}
+ const M=MAS[mode];if(!M)return buf;
  let b=buf;if(!isLite())b=await eqComp(buf,M,f=>P_(f*.5));
  const chs=[];for(let c=0;c<b.numberOfChannels;c++)chs.push(b.getChannelData(c));const sr=b.sampleRate;
  const L=await loudOf(chs,sr,f=>P_(.5+f*.2));
@@ -736,8 +743,9 @@ async function create(){fixP(P);if(!P.sections.some(s=>tkOf(s)))return toast('Re
  BUSY=false;$('#busy').classList.remove('on');renderLab();setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),80)}
 const lab=$('#lab');
 lab.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a,b.dataset.i,b.dataset.v)});
-lab.addEventListener('input',e=>{const f=e.target.dataset.f;if(['name','artist','lyr','vb','vv','vk','sy','xvol','vp'].includes(f))setField(e.target)});
+lab.addEventListener('input',e=>{const f=e.target.dataset.f;if(['name','artist','lyr','vb','vv','vk','sy','xvol','vp','fxe','fxr','fxd'].includes(f))setField(e.target)});
 lab.addEventListener('change',e=>{if(e.target.dataset.lite!==undefined){SV('lite',e.target.checked);return}
- const f=e.target.dataset.f;if(f&&!['name','artist','lyr','vb','vv','vk','sy','xvol','vp'].includes(f))setField(e.target)});
+ const f=e.target.dataset.f;if(f&&!['name','artist','lyr','vb','vv','vk','sy','xvol','vp','fxe','fxr','fxd'].includes(f))setField(e.target)});
 R.lab=renderLab;
+window.LBLAB={masterBuf,vchain,len:()=>P?P.sections.reduce((t,x)=>t+x.bars*240/P.beat.bpm,0):0};   // small hook (handy for testing)
 })();
