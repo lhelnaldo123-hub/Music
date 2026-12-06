@@ -31,8 +31,8 @@ const LIST=[
  {id:'tenor',  g:'Man voices',  e:'🧑‍🎤', l:'High tenor',            d:'Lighter, higher male pop voice.', st:3, fm:1.5, hp:100, low:-1, mud:-2, pres:2.5, sib:-1.5, air:3.5, sat:.06, rasp:0, comp:3, fx:'Clean Studio'},
  {id:'falset', g:'Man voices',  e:'🕊️', l:'Falsetto-light',        d:'Floaty, light, high and breathy.', st:7, fm:2.5, hp:130, low:-2, mud:-2, pres:1, sib:-2, air:5, sat:0, rasp:.12, comp:3, fx:'Big Hall'},
 
- {id:'radio',  g:'Special',     e:'📻', l:'Old radio',              d:'Narrow, crunchy, like an old radio.', st:0, fm:0, hp:400, low:-8, mud:3, pres:4, sib:-4, air:-9, sat:.5, rasp:0, comp:5, fx:'Raw / Dry'},
- {id:'whisp',  g:'Special',     e:'🤫', l:'Whisper',                d:'Very soft, breathy, close and intimate.', st:0, fm:.5, hp:140, low:-3, mud:-2, pres:2, sib:-1, air:4, sat:0, rasp:.7, comp:6, fx:'Clean Studio'}
+ {id:'radio',  g:'Special',     e:'📻', l:'Old radio',              d:'Narrow, crunchy, like an old radio.', gate:.5, st:0, fm:0, hp:400, low:-8, mud:3, pres:4, sib:-4, air:-9, sat:.5, rasp:0, comp:5, fx:'Raw / Dry'},
+ {id:'whisp',  g:'Special',     e:'🤫', l:'Whisper',                d:'Very soft, breathy, close and intimate.', gate:.35, st:0, fm:.5, hp:140, low:-3, mud:-2, pres:2, sib:-1, air:4, sat:0, rasp:.7, comp:6, fx:'Clean Studio'}
 ];
 const get=id=>LIST.find(x=>x.id===id)||null;
 
@@ -50,7 +50,7 @@ async function tone(chans,sr,c){
  if(c.sib)bq('peaking',6800,c.sib,2);
  if(c.air)bq('highshelf',9500,c.air);
  if(c.comp){const cp=oc.createDynamicsCompressor();cp.threshold.value=-26;cp.knee.value=12;cp.ratio.value=3.2;cp.attack.value=.008;cp.release.value=.16;add(cp);
-  const g=oc.createGain();g.gain.value=Math.pow(10,c.comp/20);add(g)}
+  const g=oc.createGain();g.gain.value=Math.pow(10,c.comp*.5/20);add(g)}
  if(c.sat>0){const ws=oc.createWaveShaper(),N=2048,cv=new Float32Array(N),kk=1+c.sat*6,m=Math.min(1,c.sat*1.8);
   for(let i=0;i<N;i++){const x=i/(N-1)*2-1;cv[i]=(1-m)*x+m*Math.tanh(kk*x)/Math.tanh(kk)}
   ws.curve=cv;ws.oversample='2x';add(ws)}
@@ -68,6 +68,19 @@ function rasp(chans,sr,amount){
    seed=(seed*1664525+1013904223)>>>0;const nz=seed/2147483648-1;
    lp+=(nz-lp)*.3;const hp=nz-lp;                     // noise with the low end removed
    d[i]+=amount*1.4*env*hp}}}
+
+/* ---------------- noise gate: turns down the hiss / room noise BETWEEN words and phrases (never the singing) ---------------- */
+function gate(chans,sr,amt){
+ if(!(amt>0))return;const n=chans[0].length,k=chans.length,F=Math.round(sr*.02),nf=Math.floor(n/F);if(nf<10)return;
+ const rms=new Float32Array(nf);
+ for(let f=0;f<nf;f++){let s=0;for(let c=0;c<k;c++){const d=chans[c];for(let i=f*F;i<(f+1)*F;i++)s+=d[i]*d[i]}rms[f]=Math.sqrt(s/(F*k))}
+ const so=Array.from(rms).sort((a,b)=>a-b),floor=so[Math.floor(nf*.15)],loud=so[Math.floor(nf*.9)];
+ if(loud<.003||loud/Math.max(floor,1e-5)<4)return;               // already clean (or silent): leave it alone
+ const thr=Math.max(floor*2.2,loud*.04),lo=thr*.6,gmin=Math.pow(10,-18*amt/20),tg=new Float32Array(nf),hg=new Float32Array(nf);
+ for(let f=0;f<nf;f++)tg[f]=rms[f]>=thr?1:rms[f]<=lo?gmin:gmin+(1-gmin)*(rms[f]-lo)/(thr-lo);
+ for(let f=0;f<nf;f++){let m=tg[f];for(let j=1;j<=4;j++)if(f-j>=0&&tg[f-j]>m)m=tg[f-j];for(let j=1;j<=2;j++)if(f+j<nf&&tg[f+j]>m)m=tg[f+j];hg[f]=m}   // 80 ms hold + look-ahead so word starts and tails stay
+ const at=1-Math.exp(-1/(sr*.005)),rl=1-Math.exp(-1/(sr*.08));let g=1;
+ for(let i=0;i<n;i++){const t=hg[Math.min(nf-1,(i/F)|0)];g+=(t>g?at:rl)*(t-g);for(let c=0;c<k;c++)chans[c][i]*=g}}
 
 function peak(chans){let p=0;for(const d of chans)for(let i=0;i<d.length;i+=2){const v=Math.abs(d[i]);if(v>p)p=v}return p}
 
@@ -97,8 +110,9 @@ async function process(buf,id,opt){
  prog(.85);
 
  /* 3: tone */
+ gate(chans,sr,c.gate==null?1:c.gate);                 // clean the noise first, THEN tone + compress (so the compressor cannot lift it)
  chans=await tone(chans,sr,c);
- rasp(chans,sr,c.rasp);
+ rasp(chans,sr,(c.rasp||0)*.7);
  /* keep the level the singer recorded (never louder than a safe peak) */
  const p1=peak(chans);if(p1>0){const g=Math.min(p0||p1,.95)/p1;for(const d of chans)for(let i=0;i<d.length;i++)d[i]*=g}
  prog(1);
