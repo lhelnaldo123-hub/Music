@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>window.LB_NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0d0f12" id="tc">
@@ -254,6 +255,13 @@ $('#spLogo').innerHTML=logo();$('#hLogo').innerHTML=logo();
 const dbp=new Promise((res,rej)=>{const r=indexedDB.open('lbmusic',2);r.onupgradeneeded=()=>{const d=r.result;['songs','blobs','kv'].forEach(n=>d.objectStoreNames.contains(n)||d.createObjectStore(n,{keyPath:'id'}))};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const tx=async(st,m,f)=>{const d=await dbp;return new Promise((res,rej)=>{const t=d.transaction(st,m),q=f(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})};
 const dbAll=()=>tx('songs','readonly',s=>s.getAll()),dbPut=o=>tx('songs','readwrite',s=>s.put(o));
+/* One place that reads a song's audio. Songs added from the phone (Android app) are only listed at first and are copied into the app the first time they are played or used. */
+const _blobWait={};
+async function blobGet(id){
+ const r=await tx('blobs','readonly',b=>b.get(id));if(r&&r.blob)return r;
+ const s=S.songs.find(x=>x.id===id);if(!s||!s.uri||!window.LB_NATIVE||!window.nativeFetch)return r;
+ if(!_blobWait[id])_blobWait[id]=(async()=>{try{const blob=await nativeFetch(s);const rec={id,blob};await tx('blobs','readwrite',b=>b.put(rec));return rec}finally{delete _blobWait[id]}})();
+ return _blobWait[id]}
 async function migrate(){for(const s of S.songs)if(s.blob){await tx('blobs','readwrite',b=>b.put({id:s.id,blob:s.blob}));delete s.blob;s.src=s.src||'file';await dbPut(s)}}
 const rebuildKeys=()=>KEY=new Set(S.songs.map(key));
 
@@ -348,7 +356,7 @@ const cardsRow=(b,title,list)=>{if(!list.length)return;b.insertAdjacentHTML('bef
 /* ---------- pages ---------- */
 function renderMusic(){const b=$('#mList');const l=[...S.songs].sort((a,b)=>b.added-a.added);
  const h=$('#mHome');h.innerHTML='';cardsRow(h,'Recently Played',S.recent.map(byId).filter(s=>s&&!s.online).slice(0,10));
- if(!l.length){b.innerHTML=empty('🎧<br>No music yet.<br>Tap <b>Auto-sync folder</b> and choose your Download / Music folder once. New songs appear by themselves.<br><br>Or open <b>Search → Online</b> to stream songs right now.');return}
+ if(!l.length){b.innerHTML=empty('🎧<br>No music yet.<br>'+(window.LB_NATIVE?'Allow music access and your phone music appears here by itself.<br>Tap <b>Sync phone music</b> if it does not.':'Tap <b>Auto-sync folder</b> and choose your Download / Music folder once. New songs appear by themselves.')+'<br><br>Or open <b>Search → Online</b> to stream songs right now.');return}
  fill(b,l.slice(0,8))}
 let SM=0,OT,ORES=[];
 function setSM(v){SM=v;$('#smA').classList.toggle('on',!v);$('#smB').classList.toggle('on',!!v);$('#q').placeholder=v?'🌍  Search songs online…':'🔍  Songs, artists, albums…';renderSearch()}
@@ -431,7 +439,7 @@ function songSheet(s){sheet(`${esc(s.title)}<br><span class="mut" style="font-we
  {ic:'🧑‍🎤',t:'More from '+s.artist,fn:()=>openList(s.artist,()=>S.songs.filter(x=>x.artist===s.artist))},
  ...(s.album?[{ic:'💿',t:'Open album',fn:()=>openList(s.album,()=>S.songs.filter(x=>x.album===s.album))}]:[]),
  {ic:'✏️',t:'Edit info',fn:()=>editSheet(s)},
- {ic:'📤',t:'Share',fn:async()=>{try{const r=await tx('blobs','readonly',b=>b.get(s.id)),f=new File([r.blob],s.name,{type:r.blob.type||'audio/mpeg'});if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:s.title});else toast('Sharing not supported here')}catch(e){}}},
+ {ic:'📤',t:'Share',fn:async()=>{try{const r=await blobGet(s.id),f=new File([r.blob],s.name,{type:r.blob.type||'audio/mpeg'});if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:s.title});else toast('Sharing not supported here')}catch(e){}}},
  {ic:'⏩',t:'Play Speed',fn:speedSheet},
  {ic:'🗑️',t:'Delete from app',fn:()=>{if(confirm('Delete "'+s.title+'" from LB Music?'))delSong(s)}}])}
 function editSheet(s){const w=document.createElement('div');w.innerHTML=`<input id="et" placeholder="Title" value="${esc(s.title)}"><input id="ea" placeholder="Artist" value="${esc(s.artist)}"><input id="eb" placeholder="Album" value="${esc(s.album)}">`;
@@ -475,7 +483,7 @@ let LT=0,PC=0;
 async function load(){const s=cur();if(!s)return;const my=++LT;
  if(s.online){aL.pause();au=aO;if(au.dataset.id!==s.id){au.src=s.url;au.dataset.id=s.id}}
  else{aO.pause();au=aL;initAudio();ctx&&ctx.resume();
-  if(au.dataset.id!==s.id){const r=await tx('blobs','readonly',b=>b.get(s.id));if(my!==LT)return;if(!r||!r.blob){toast('That file is missing — sync your folder again');return}
+  if(au.dataset.id!==s.id){const r=await blobGet(s.id);if(my!==LT)return;if(!r||!r.blob){toast('That file is missing — sync your folder again');return}
    if(au.dataset.u)URL.revokeObjectURL(au.dataset.u);const u=URL.createObjectURL(r.blob);au.dataset.u=u;au.src=u;au.dataset.id=s.id}}
  au.playbackRate=S.set.speed;try{await au.play()}catch(e){}
  if(!s.online){s.plays++;dbPut(s)}S.recent=[s.id,...S.recent.filter(x=>x!==s.id)].slice(0,20);SV('recent',S.recent.filter(x=>!OL[x]));SV('last',s.online?'':s.id);ui();refresh();renderLyr();if(S.set.autoLyr)fetchLyr(s);
@@ -593,7 +601,7 @@ function renderPro(){const b=$('#proBody');const ok=isPro(),rw=LS('rew',0)>Date.
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('#instB').classList.add('on');PAGE==='settings'&&renderSettings()});
 addEventListener('appinstalled',()=>{dip=null;$('#instB').classList.remove('on');toast('Installed ✅')});
 async function doInstall(){if(!dip)return toast('Use your browser menu → “Install app” / “Add to Home screen”');dip.prompt();await dip.userChoice;dip=null;$('#instB').classList.remove('on')}
-if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker'in navigator&&!window.LB_NATIVE)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));   /* the Android app already has every file inside it */
 
 /* ---------- first-time intro ---------- */
 const IS=[
@@ -617,8 +625,8 @@ function renderSettings(){const b=$('#setBody');b.innerHTML='';
  const box=(t,d)=>{const x=document.createElement('div');x.className='set';x.innerHTML=`<b>${t}</b><div class="mut">${d||''}</div>`;b.append(x);return x};
  const btn=(x,t,fn,c)=>{const y=document.createElement('button');y.className='pill '+(c||'');y.textContent=t;y.onclick=fn;x.append(y)};
  let x=box('👑 LB Music Pro',isPro()?'Pro is active — no ads, 300% booster and more.':'Remove ads and unlock everything.');btn(x,isPro()?'View Pro':'Go Pro',()=>show('pro'),'pr');
- x=box('📁 Music folder',DIR?`Connected: <b>${esc(DIR.name)}</b>. New songs are added automatically every time you open the app.`:'Connect your music folder once — then it syncs by itself.');
- btn(x,DIR?'Change folder':'Connect folder',connectFolder);if(DIR){btn(x,'Sync now',()=>syncFolder(DIR,true));btn(x,'Disconnect',async()=>{DIR=null;await tx('kv','readwrite',k=>k.delete('dir'));renderSettings()},'dng')}
+ x=window.LB_NATIVE?box('📱 Phone music','Your phone music is added automatically every time you open the app. Nothing to choose.'):box('📁 Music folder',DIR?`Connected: <b>${esc(DIR.name)}</b>. New songs are added automatically every time you open the app.`:'Connect your music folder once — then it syncs by itself.');
+ if(window.LB_NATIVE)btn(x,'Sync phone music now',()=>nativeSync(true));else btn(x,DIR?'Change folder':'Connect folder',connectFolder);if(DIR&&!window.LB_NATIVE){btn(x,'Sync now',()=>syncFolder(DIR,true));btn(x,'Disconnect',async()=>{DIR=null;await tx('kv','readwrite',k=>k.delete('dir'));renderSettings()},'dng')}
  x=box('🎨 Colour themes','Colours put together. 👑 = Pro');const g=document.createElement('div');g.className='tg';
  Object.entries(TH).forEach(([k,t])=>{const d=document.createElement('button');d.className=S.set.theme===k?'on':'';d.style.background=`linear-gradient(135deg,${t.a},${t.b})`;d.style.color='#04201c';d.textContent=t.n+(t.pro?' 👑':'');d.onclick=()=>{if(t.pro&&!isPro())return proGate(t.n+' theme');S.set.theme=k;SV('set',S.set);applyTheme();renderSettings()};g.append(d)});x.append(g);
  x=box('🎤 Auto-find lyrics','Finds synced lyrics online when a song plays.');btn(x,S.set.autoLyr?'On ✓':'Off',()=>{S.set.autoLyr=!S.set.autoLyr;SV('set',S.set);renderSettings()});
@@ -649,9 +657,11 @@ let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)h
  const last=byId(LS('last',''));if(last){S.q=S.songs.map(s=>s.id);S.qi=S.q.indexOf(last.id);renderLyr()}
  refresh();placeAds();
  setTimeout(()=>{$('#splash').classList.add('out');setTimeout(()=>{$('#splash').remove();if(!LS('intro',0))introStart()},700)},Math.max(0,2000-(Date.now()-t0)));
- try{const r=await tx('kv','readonly',k=>k.get('dir'));if(r&&r.h){DIR=r.h;syncFolder(DIR,false)}}catch(e){}
+ window.LB_BOOTED=1;if(window.LB_NATIVE&&window.nativeSync)nativeSync(false);
+ try{const r=await tx('kv','readonly',k=>k.get('dir'));if(r&&r.h&&!window.LB_NATIVE){DIR=r.h;syncFolder(DIR,false)}}catch(e){}
 })();
 </script>
+<script src="lb-back.js"></script>
 <script src="lb-extra.js"></script>
 <script src="lb-lab.js"></script>
 <script src="lb-studio.js"></script>
