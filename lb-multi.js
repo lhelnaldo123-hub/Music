@@ -49,7 +49,7 @@ function peaks(b){const n=Math.ceil(b.duration*100),pk=new Float32Array(n),st=b.
 async function load(src){
  if(BUF[src])return BUF[src];if(LOADING[src])return LOADING[src];
  return LOADING[src]=(async()=>{try{
-  const id=src.slice(2),r=src[0]==='s'?await tx('blobs','readonly',b=>b.get(id)):await kvGet(id);
+  const id=src.slice(2),r=src[0]==='s'?await blobGet(id):await kvGet(id);
   if(!r||!r.blob)throw 0;const buf=await dec(await r.blob.arrayBuffer());BUF[src]={buf,pk:peaks(buf)};return BUF[src]}catch(e){BUF[src]={bad:1};return BUF[src]}
   finally{delete LOADING[src]}})()}
 function needLoad(){let any=false;P.tracks.forEach(t=>t.clips.forEach(c=>{if(!BUF[c.src]&&!LOADING[c.src]){any=true;load(c.src).then(()=>{if(PAGE==='mt'&&!drag)render()})}}));return any}
