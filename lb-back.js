@@ -69,6 +69,7 @@ function onBack(){
   if(asking){quit();return}                                   // second press = yes
   var ov=topOverlay();
   if(ov&&closeEl(ov))return;
+  if(window.lbSelActive&&window.lbSelActive()){window.lbSelExit();return}   // long-press selecting is on: back just cancels it
   if(typeof PAGE!=='undefined'&&PAGE!=='music'&&typeof show==='function'){
     var p=(typeof HIST!=='undefined'&&HIST.pop())||'music';
     show(p,true);return;
