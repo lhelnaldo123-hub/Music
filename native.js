@@ -62,7 +62,8 @@ function npArt(s){return new Promise(res=>{try{const u=artURL(s);if(!u)return re
  im.onload=()=>{try{const z=256,c=document.createElement('canvas');c.width=c.height=z;const k=Math.max(z/im.width,z/im.height),w=im.width*k,h=im.height*k;c.getContext('2d').drawImage(im,(z-w)/2,(z-h)/2,w,h);res((c.toDataURL('image/jpeg',.85).split(',')[1])||'')}catch(e){res('')}};
  im.onerror=()=>res('');im.src=u}catch(e){res('')}})}
 function npPush(){if(npDead)return;clearTimeout(npT);npT=setTimeout(async()=>{
- if(npDead)return;const s=cur();
+ if(npDead)return;if(window.LBVid&&window.LBVid.active())return;   /* a video is playing: it owns the notification / bubble */
+ const s=cur();
  if(!s){if(npArtFor){npArtFor='';try{M.clearNowPlaying()}catch(e){}}return}
  try{await M.setNowPlaying(npState(s))}catch(e){return}
  if(npArtFor!==String(s.id)){npArtFor=String(s.id);const b=await npArt(s),c=cur();
@@ -73,12 +74,14 @@ function npPush(){if(npDead)return;clearTimeout(npT);npT=setTimeout(async()=>{
  if(ev==='play'&&!npAsked){npAsked=true;try{if(!localStorage.getItem('lb_notifAsked')){localStorage.setItem('lb_notifAsked','1');setTimeout(()=>{try{M.askNotify()}catch(e){}},1200)}}catch(e){}}
  npPush()})));
 try{M.addListener('mediaAction',e=>{const a=au,act=e&&e.action;try{
+ if(window.LBVid&&window.LBVid.act(act))return;   /* buttons control the video when a video is the one playing */
  if(act==='play'){if(a.paused)toggle()}
  else if(act==='pause'){if(!a.paused)toggle()}
  else if(act==='next')next();
  else if(act==='prev')prev();
  else if(act==='seek'&&isFinite(e.pos))a.currentTime=e.pos/1000;
 }catch(_){}})}catch(e){}
+window.lbNP={M:M,push:npPush};   /* lets lb-look.js (mini video) use the same notification and bubble */
 /* if the app finished starting before this file loaded, sync now (otherwise index.html starts it) */
 if(window.LB_BOOTED)nativeSync(false);
 })();
