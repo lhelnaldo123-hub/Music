@@ -120,7 +120,7 @@ function tick(t,accent){const o=AX.createOscillator(),g=AX.createGain();o.freque
 const dec=ab=>new Promise((res,rej)=>{const p=AX.decodeAudioData(ab,res,rej);p&&p.then&&p.then(res,rej)});
 async function getBack(){
  if(!C.song)return null;if(BK.id===C.song&&BK.buf)return BK.buf;
- const r=await tx('blobs','readonly',b=>b.get(C.song));if(!r||!r.blob)throw new Error('noblob');
+ const r=await blobGet(C.song);if(!r||!r.blob)throw new Error('noblob');
  const buf=await dec(await r.blob.arrayBuffer());BK={id:C.song,buf};return buf}
 
 /* ---------------- record / stop ---------------- */
