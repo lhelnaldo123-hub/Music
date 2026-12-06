@@ -60,7 +60,8 @@ function wavMono(d,sr){const n=d.length,b=new ArrayBuffer(44+n*2),h=new DataView
 /* ---------------- mixer graph (used live and for export) ---------------- */
 function anySolo(){return P.tracks.some(t=>t.solo)}
 const eff=t=>(t.mute||(anySolo()&&!t.solo))?0:t.vol/100;
-const masterGain=()=>P.master/100*(X&&X.ab?AB.comp:1);
+const CMP={g:1};
+const masterGain=()=>P.master/100*(X&&X.ab?AB.comp:1)*CMP.g;
 const grpOf=t=>t.grp?P.tracks.filter(x=>x.grp===t.grp):[t];
 function applyFx(n,t,ctx,init){
  if(X){const ok=X.apply(n,t,ctx,{eff:eff(t),ab:X.ab,init:!!init});if(!ok)NEEDRB=true;return}
@@ -210,7 +211,7 @@ function render(){
   html+=`</div></div>`});
  html+=`</div></div>
   <div class="mtB" id="mtSelB"></div>
-  <div class="mtB"><button id="mtAT">＋ Track</button><button id="mtAA">＋ Add audio</button><span class="mut">Master</span><input type="range" id="mtMs" min="0" max="150" value="${P.master}"><button id="mtEx">💾 Save mix to my music</button></div>
+  <div class="mtB"><button id="mtAT">＋ Track</button><button id="mtAA">＋ Add audio</button>${window.LBASSIST?'<button id="mtAs">🎚 Mix Assistant</button>':''}<span class="mut">Master</span><input type="range" id="mtMs" min="0" max="150" value="${P.master}"><button id="mtEx">💾 Save mix to my music</button></div>
   <div class="mut" style="margin-top:10px;font-size:12px;line-height:1.5">Tap a clip to select it, then drag to move it. Drag the white edges to trim. Tap a track name for volume, pan and effects. Tap <b>R</b> to choose where to record, then press ⏺ (use headphones).</div>`;
  body.innerHTML=html;
  const sc2=$('#mtSc');sc2.scrollLeft=sl;sc2.scrollTop=st;
@@ -252,6 +253,7 @@ function bind(){
  $('#mtMs').oninput=e=>{P.master=+e.target.value;save();if(G)G.master.gain.value=masterGain()};
  $('#mtAT').onclick=()=>{if(P.tracks.length>=(pro()?PRO_TRACKS:FREE_TRACKS))return proGate('More than '+FREE_TRACKS+' tracks');snap();P.tracks.push(newTrack('',P.tracks.length));save();render()};
  $('#mtAA').onclick=openAdd;$('#mtEx').onclick=exportMix;
+{const b=$('#mtAs');if(b)b.onclick=()=>{if(REC)return toast('Stop recording first');window.LBASSIST.open(assistApi)}}
  /* ruler: tap = move playhead; long-press = loop end */
  const ru=$('#mtRu');let lp=0,moved=false;
  ru.onpointerdown=e=>{moved=false;const r=ru.getBoundingClientRect(),t=Math.max(0,(e.clientX-r.left)/P.pps);lp=setTimeout(()=>{if(P.loop.on){P.loop.b=Math.max(P.loop.a+spb(),sn(t));save();render()}lp=0},550);ru.setPointerCapture(e.pointerId);ru._t=t};
@@ -336,6 +338,18 @@ async function abToggle(){
  }catch(e){X.ab=keep;AB.comp=1;return toast('Could not compare right now')}
  liveApply();if(btn)btn.classList.add('on');toast('A/B: effects OFF, same loudness. Tap A/B again for ON')}
 
+/* Mix Assistant support: render chosen tracks alone (through their mixer settings), optionally with trial settings */
+async function renderStem(ids,start,sec,prep){
+ await Promise.all(P.tracks.flatMap(t=>t.clips.map(c=>load(c.src))));
+ const sr=44100,oc=new OAC(2,Math.round(sec*sr),sr),keep=P.tracks.map(t=>[t.mute,t.solo]),abK=X?X.ab:false,cmpK=CMP.g;let undo=null;
+ try{if(prep)undo=prep();P.tracks.forEach(t=>{t.solo=0;t.mute=ids.includes(t.id)?0:1});if(X)X.ab=false;CMP.g=1;
+  const g=buildGraph(oc,oc.destination,false);schedule(g,start,0.01,start+sec)}
+ finally{P.tracks.forEach((t,i)=>{t.mute=keep[i][0];t.solo=keep[i][1]});if(X)X.ab=abK;CMP.g=cmpK;if(undo)undo()}
+ const o=await oc.startRendering();return{L:o.getChannelData(0),R:o.getChannelData(1),sr}}
+const assistApi={P:()=>P,renderStem,snap,endOf,toast,playing:()=>playing,stop:()=>{if(playing)halt()},
+ commit:()=>{save();liveApply();render()},refresh:()=>{save();liveApply();render()},
+ compare:db=>{CMP.g=Math.pow(10,db/20);if(G)G.master.gain.setTargetAtTime(masterGain(),G.ctx.currentTime,.01)}};
+
 function openAdd(){
  const s=$('#mtAdd'),b=$('#mtAddB');s.classList.add('on');const tk=window.LBREC?window.LBREC.take():null;
  const songs=(S.songs||[]).filter(x=>x.src!=='online').slice().sort((a,b)=>(a.title||'').localeCompare(b.title||''));
@@ -375,7 +389,7 @@ async function exportMix(){
 $('#mtUn').onclick=()=>{if(!H.length||REC)return toast('Nothing to undo');if(playing)halt();RE.push(JSON.stringify(P));P=JSON.parse(H.pop());if(X)X.fixP(P);save();render()};
 $('#mtRe').onclick=()=>{if(!RE.length||REC)return toast('Nothing to redo');if(playing)halt();H.push(JSON.stringify(P));P=JSON.parse(RE.pop());if(X)X.fixP(P);save();render()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(playing||REC))stopAll()});
-window.LBMT={get:()=>P,pos:v=>{POS=v},render,
+window.LBMT={get:()=>P,pos:v=>{POS=v},render,stem:renderStem,
  bpm:v=>{if(v){P.bpm=Math.max(40,Math.min(240,Math.round(v)));save();if(PAGE==='mt')render()}return P.bpm},
  /* used by lb-instruments.js: put a rendered mono clip on a track (made if needed) at the playhead */
  async addClip(d,sr,name,tname){const lim=pro()?PRO_TRACKS:FREE_TRACKS;let t=P.tracks.find(x=>x.name===tname);
