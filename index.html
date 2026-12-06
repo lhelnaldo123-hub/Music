@@ -661,12 +661,13 @@ let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)h
  try{const r=await tx('kv','readonly',k=>k.get('dir'));if(r&&r.h&&!window.LB_NATIVE){DIR=r.h;syncFolder(DIR,false)}}catch(e){}
 })();
 </script>
+<script src="native.js"></script>
 <script src="lb-back.js"></script>
 <script src="lb-extra.js"></script>
 <script src="lb-lab.js"></script>
 <script src="lb-studio.js"></script>
 <script src="lb-record.js"></script>
-<script src="lb-tune.js"></script>
+<script src="lb-tune.js"></script><script src="lb-voices.js"></script>
 <script src="lb-vocal.js"></script>
 <script src="lb-enhance.js"></script>
 <script src="lb-export.js"></script>
