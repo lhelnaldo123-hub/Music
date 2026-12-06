@@ -57,7 +57,7 @@ if(AC0)window.AudioContext=class extends AC0{constructor(o){super({latencyHint:'
 let convOn=true;
 const _fx=applyFx;
 applyFx=function(){_fx();if(!ctx||!conv)return;const need=S.set.rev>0;if(need!==convOn){try{need?bsh.connect(conv):bsh.disconnect(conv)}catch(e){}convOn=need}};
-const _fill=fill;fill=(box,list,lim=60)=>_fill(box,list,lim);
+const _fill=fill;fill=(box,list,lim=1e9)=>_fill(box,list,lim);
 const _ui=ui;
 ui=function(){_ui();const b=$('#bRep');if(b)b.dataset.m=S.set.rep;try{if(navigator.mediaSession)navigator.mediaSession.playbackState=au.paused?'paused':'playing'}catch(e){}};
 
