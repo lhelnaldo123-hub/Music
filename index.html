@@ -63,13 +63,20 @@ h1{font-size:28px;font-weight:800}h3{font-size:17px}.mut{color:var(--mut);font-s
 #mbar{position:absolute;left:0;bottom:0;height:3px;width:0;background:#fff}
 #full{position:fixed;inset:0;z-index:50;transform:translateY(100%);transition:.3s;padding:16px 22px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;background:#123;max-width:760px;margin:auto;overflow:hidden}
 #full.on{transform:none}
-#stage{height:40vh;margin:12px 0;position:relative}
+#stage{height:40vh;margin:12px 0;position:relative;overflow:hidden;border-radius:18px}
 #fCv{height:100%;aspect-ratio:1;max-width:100%;margin:auto;border-radius:20px;display:grid;place-items:center;font-size:100px}
-#lyr{position:absolute;inset:0;overflow:auto;display:none;text-align:center;font-size:20px;font-weight:700;line-height:1.5;padding:30vh 6px;scrollbar-width:none;background:rgba(0,0,0,.25);border-radius:18px}
+#lyr{position:absolute;inset:0;box-sizing:border-box;overflow:auto;display:none;text-align:center;font-size:20px;font-weight:700;line-height:1.5;padding:0 10px;scrollbar-width:none;background:rgba(0,0,0,.35);border-radius:18px;z-index:2}
+#lyr::before,#lyr::after{content:'';display:block;height:42%}
+#lyX{position:absolute;top:8px;right:8px;z-index:5;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:18px;display:none;place-items:center}
+#stage.ly #lyX{display:grid}
+#lyBar{position:absolute;left:0;right:0;bottom:0;z-index:5;display:none;gap:5px;justify-content:center;align-items:center;padding:20px 8px 8px;background:linear-gradient(transparent,rgba(0,0,0,.7));border-radius:0 0 18px 18px}
+#stage.ly.hl #lyBar{display:flex}
+#lyBar button{background:rgba(255,255,255,.16);color:#fff;border-radius:16px;padding:7px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+#lyBar b{font-size:12px;min-width:42px;text-align:center;color:var(--ac)}
 #lyr.on{display:block}#fCv.off{display:none}
 #lyr p{color:#ffffff80;padding:5px 0;transition:.25s;cursor:pointer}#lyr p.cu{color:#fff;font-size:23px}
-#lyr .pl{font-weight:500;font-size:16px;color:#fff;white-space:pre-wrap}
-#lyr .nl{font-size:14px;font-weight:400;color:#ccc}#lyr .nl button{display:block;margin:10px auto 0;background:var(--ac);color:#04201c;border-radius:20px;padding:9px 18px;font-weight:700}
+#lyr .pl{font-weight:500;font-size:16px;color:#fff;white-space:pre-wrap;padding:48px 0}
+#lyr .nl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;font-weight:400;color:#ccc}#lyr .nl button{display:block;margin:10px auto 0;background:var(--ac);color:#04201c;border-radius:20px;padding:9px 18px;font-weight:700}
 #ftitle{font-size:22px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .frow{display:flex;justify-content:space-between;align-items:center;margin:12px 0}.frow .ib{font-size:23px;color:#fff}
 input[type=range]{-webkit-appearance:none;background:rgba(255,255,255,.2);height:4px;border-radius:4px;padding:0;border:0;margin:0}
@@ -108,6 +115,30 @@ canvas{width:100%;height:150px;background:var(--card);border-radius:18px;margin:
 .pro-h{background:linear-gradient(135deg,#ffd23d,#ff8a3d 60%,#ff3d81);color:#2a1700;border-radius:20px;padding:22px;text-align:center}
 .pro-h h2{font-size:24px}.pro-h p{margin-top:6px}
 .ft{list-style:none;margin:12px 0}.ft li{padding:8px 0;border-bottom:1px solid #ffffff12;font-size:14px}
+
+/* ===== LB pill style: floating pill bars + round buttons (remove this block to go back to the old look) ===== */
+:root{--pill:rgba(26,30,37,.88);--pillb:rgba(255,255,255,.09);--pills:0 8px 28px rgba(0,0,0,.45)}
+.page{padding-bottom:200px}
+#nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:620px;margin:auto;padding:6px;border-radius:34px;background:var(--pill);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--pillb);box-shadow:var(--pills);gap:2px}
+#nav button{flex:1;min-width:0;padding:7px 2px 6px;border-radius:26px;color:#9aa1ab;transition:background .2s,color .2s}
+#nav button span{font-size:21px;line-height:1}
+#nav button.on{background:color-mix(in srgb,var(--ac) 18%,transparent);color:#fff}
+#mini{bottom:calc(86px + env(safe-area-inset-bottom));border-radius:30px;padding:9px 12px 9px 10px;border:1px solid var(--pillb);box-shadow:var(--pills)}
+#mini .cv{border-radius:50%}
+#mini .ib{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center;font-size:20px}
+#mbar{display:none}
+.ic{width:44px;height:44px;background:rgba(255,255,255,.11);border:1px solid var(--pillb);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.ic.ac{border:0}
+.ib{border-radius:50%}
+#full .toprow .ib{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid var(--pillb);display:grid;place-items:center;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#full .pillrow{background:var(--pill);border:1px solid var(--pillb);border-radius:32px;padding:6px 10px;box-shadow:var(--pills);justify-content:space-around;margin:14px 0}
+#full .pillrow .ib{width:44px;height:44px;display:grid;place-items:center}
+#full .ctl .ib{width:52px!important;min-width:52px;height:52px!important;flex:none;border-radius:50%!important;background:rgba(255,255,255,.1);display:grid;place-items:center;font-size:22px}
+#full .ctl .play{box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#full .ctl .ib.on-ac{background:color-mix(in srgb,var(--ac) 22%,transparent)}
+#lbMini{bottom:calc(160px + env(safe-area-inset-bottom));box-shadow:var(--pills)}
+#toast{bottom:172px;border-radius:26px;border:1px solid var(--pillb);box-shadow:var(--pills);background:var(--pill);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+/* ===== end pill style ===== */
 </style>
 <script src="lb-icons.js"></script>
 </head>
@@ -197,10 +228,10 @@ canvas{width:100%;height:150px;background:var(--card);border-radius:18px;margin:
 </nav>
 
 <div id="full">
- <div class="frow" style="margin:0"><button class="ib" onclick="closeFull()">⌄</button><button class="ib" onclick="sleepSheet()">⏲</button></div>
- <div id="stage"><div id="fCv" onclick="toggleLyr()">♫</div><div id="lyr"></div></div>
+ <div class="frow toprow" style="margin:0"><button class="ib" onclick="closeFull()">⌄</button><button class="ib" onclick="sleepSheet()">⏲</button></div>
+ <div id="stage"><div id="fCv" onclick="toggleLyr()">♫</div><div id="lyr"></div><button id="lyX" aria-label="Close lyrics" onclick="showLyr(false)">✕</button><div id="lyBar"><button onclick="nudgeLyr(-.5)">◀ Earlier</button><b id="lyOff">0.0s</b><button onclick="nudgeLyr(.5)">Later ▶</button><button onclick="tapSync()">⏱ Tap sync</button><button onclick="lyricsEdit()">✍️</button></div></div>
  <div id="ftitle">No song</div><div class="mut" id="fart"></div>
- <div class="frow"><button class="ib" id="fFav" onclick="toggleFav(cur()?.id)">♡</button><button class="ib" onclick="addToPl(cur())">⊞</button><button class="ib" id="bLy" onclick="toggleLyr()">🎤</button><button class="ib" onclick="queueSheet()">☰</button><button class="ib" onclick="songMenu(cur())">⋮</button></div>
+ <div class="frow pillrow"><button class="ib" id="fFav" onclick="toggleFav(cur()?.id)">♡</button><button class="ib" onclick="addToPl(cur())">⊞</button><button class="ib" id="bLy" onclick="toggleLyr()">🎤</button><button class="ib" onclick="queueSheet()">☰</button><button class="ib" onclick="songMenu(cur())">⋮</button></div>
  <input type="range" id="seek" min="0" max="1000" value="0">
  <div class="frow" style="margin:6px 0 10px"><span class="mut" id="tNow">0:00</span><span class="mut" id="tTot">0:00</span></div>
  <div class="ctl"><button class="ib" id="bShuf" onclick="toggleShuf()">🔀</button><button class="ib" onclick="prev()">⏮</button><button class="play" id="fPlay" onclick="toggle()">▶</button><button class="ib" onclick="next()">⏭</button><button class="ib" id="bRep" onclick="toggleRep()">🔁</button></div>
@@ -461,20 +492,41 @@ function setSpeed(v){S.set.speed=v;SV('set',S.set);au.playbackRate=v;buildLive()
 /* ---------- lyrics ---------- */
 let LY={lines:[],i:-1,on:false};
 function parseLRC(t){const out=[];(t||'').split('\n').forEach(l=>{const m=[...l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)],x=l.replace(/\[[^\]]*\]/g,'').trim();m.forEach(a=>out.push({t:+a[1]*60+ +a[2],x}))});return out.sort((a,b)=>a.t-b.t)}
-function renderLyr(){const s=cur(),b=$('#lyr');LY.lines=[];LY.i=-1;if(!s)return;const t=S.lyr[s.id];
- if(!t){b.innerHTML=`<div class="nl">No lyrics yet<button onclick="fetchLyr(cur(),true)">🔎 Find online</button><button onclick="lyricsEdit()">✍️ Paste lyrics</button></div>`;return}
- const ln=parseLRC(t);if(ln.length){LY.lines=ln;b.innerHTML=ln.map((l,i)=>`<p data-i="${i}">${esc(l.x||'♪')}</p>`).join('');b.querySelectorAll('p').forEach(p=>p.onclick=()=>{au.currentTime=ln[p.dataset.i].t})}
- else b.innerHTML=`<div class="pl">${esc(t)}</div><div class="nl"><button onclick="lyricsEdit()">✍️ Edit lyrics</button></div>`}
-function lyricsEdit(){const s=cur();if(!s)return;const w=document.createElement('div');w.innerHTML=`<textarea id="lyrT" rows="9" placeholder="Paste lyrics. Lines like [01:23.40] text scroll in time with the song.">${esc(S.lyr[s.id]||'')}</textarea>`;
- sheet('Lyrics — '+esc(s.title),[{ic:'💾',t:'Save lyrics',fn:()=>{S.lyr[s.id]=$('#lyrT').value;SV('lyr',S.lyr);renderLyr();toast('Lyrics saved')}}],w)}
+const lrcT=t=>{t=Math.round(Math.max(0,t)*100)/100;const m=Math.floor(t/60),x=t-m*60;return'['+String(m).padStart(2,'0')+':'+x.toFixed(2).padStart(5,'0')+']'};
+const lyrDur=s=>((au&&au.dataset.id===s.id&&isFinite(au.duration)&&au.duration)||s.dur||0);
+const lyrOff=()=>{const o=S.lyrOff||(S.lyrOff=LS('lyrOff',{}));return o[cur()?.id]||0};
+/* plain lyrics (no time marks) -> spread across the song so they move by themselves. Short lines and chorus gaps get less / more time. */
+function autoLRC(text,dur){const rows=[];let gap=false;
+ (text||'').split('\n').forEach(l=>{const x=l.trim();if(!x||/^\[[^\]\d][^\]]*\]$/.test(x)){gap=true;return}rows.push({x,w:Math.max(14,x.length)+(gap&&rows.length?20:0)});gap=false});
+ if(!rows.length||!(dur>0))return'';const st=dur>40?Math.min(14,dur*.07):0,en=dur*.95,span=Math.max(5,en-st),tot=rows.reduce((a,r)=>a+r.w,0);let acc=0;
+ return rows.map(r=>{const t=st+span*acc/tot;acc+=r.w;return lrcT(t)+' '+r.x}).join('\n')}
+function renderLyr(){const s=cur(),b=$('#lyr'),st=$('#stage');LY.lines=[];LY.i=-1;if(!s)return;let t=S.lyr[s.id];
+ if(!t){st.classList.remove('hl');b.innerHTML=`<div class="nl">No lyrics yet<button onclick="fetchLyr(cur(),true)">🔎 Find online</button><button onclick="lyricsEdit()">✍️ Paste lyrics</button></div>`;return}
+ let ln=parseLRC(t);
+ if(!ln.length){const d=lyrDur(s);if(d>20){const a=autoLRC(t,d);if(a){S.lyr[s.id]=t=a;SV('lyr',S.lyr);ln=parseLRC(a)}}}
+ if(ln.length){LY.lines=ln;st.classList.add('hl');$('#lyOff').textContent=(lyrOff()>0?'+':'')+lyrOff().toFixed(1)+'s';
+  b.innerHTML=ln.map((l,i)=>`<p data-i="${i}">${esc(l.x||'♪')}</p>`).join('');b.querySelectorAll('p').forEach(p=>p.onclick=()=>{au.currentTime=Math.max(0,ln[p.dataset.i].t+lyrOff())})}
+ else{st.classList.remove('hl');b.innerHTML=`<div class="pl">${esc(t)}</div><div class="nl" style="position:static;padding-bottom:50px"><button onclick="lyricsEdit()">✍️ Edit lyrics</button></div>`}}
+function nudgeLyr(d){const s=cur();if(!s)return;const o=S.lyrOff||(S.lyrOff=LS('lyrOff',{}));o[s.id]=Math.round(((o[s.id]||0)+d)*10)/10;SV('lyrOff',o);LY.i=-1;$('#lyOff').textContent=(o[s.id]>0?'+':'')+o[s.id].toFixed(1)+'s';lyrTick()}
+/* Tap sync: play the song, tap the big button the moment each line starts. Lines after it move along with you. */
+function tapSync(){const s=cur();if(!s)return;const ln=parseLRC(S.lyr[s.id]||'');if(!ln.length)return toast('Add lyrics first');
+ const off=lyrOff(),T=ln.map(l=>l.t+off),o=S.lyrOff||(S.lyrOff=LS('lyrOff',{}));o[s.id]=0;SV('lyrOff',o);
+ let k=0;const w=document.createElement('div'),save=()=>{S.lyr[s.id]=ln.map((l,i)=>lrcT(T[i])+' '+l.x).join('\n');SV('lyr',S.lyr);renderLyr()};save();
+ const draw=()=>{if(k>=ln.length){w.innerHTML='<div style="text-align:center;margin:18px 0;font-size:18px;font-weight:800">All lines synced ✅</div>';return}
+  w.innerHTML=`<div class="mut" style="margin:4px 0">Play the song. Tap the big button the moment each line starts.</div><div style="text-align:center;margin:10px 0"><div class="mut">Line ${k+1} of ${ln.length}</div><div style="font-size:20px;font-weight:800;margin:8px 0;min-height:56px">${esc(ln[k].x||'♪')}</div><div class="mut">next: ${esc(ln[k+1]?.x||'—')}</div></div><button id="tsGo" style="width:100%;background:var(--ac);color:#04201c;border-radius:16px;padding:20px;font-weight:800;font-size:17px">👆 This line starts NOW</button><div style="display:flex;gap:8px;margin-top:8px"><button id="tsBack" class="sitem" style="flex:1;justify-content:center">↩ Back</button><button id="tsSkip" class="sitem" style="flex:1;justify-content:center">Skip ⏭</button></div>`;
+  w.querySelector('#tsGo').onclick=()=>{const nt=Math.max(0,au.currentTime-.2),d=nt-T[k];for(let i=k;i<ln.length;i++)T[i]+=d;k++;save();draw()};
+  w.querySelector('#tsSkip').onclick=()=>{k++;draw()};w.querySelector('#tsBack').onclick=()=>{if(k>0)k--;draw()}};
+ draw();sheet('⏱ Tap sync',[],w);if(au.paused)toast('Press play first, then tap')}
+function lyricsEdit(){const s=cur();if(!s)return;const w=document.createElement('div');w.innerHTML=`<textarea id="lyrT" rows="9" placeholder="Paste lyrics here. Plain words are fine: they move by themselves across the song (then fix with Earlier / Later or Tap sync). Lines like [01:23.40] text keep their exact time.">${esc(S.lyr[s.id]||'')}</textarea>`;
+ sheet('Lyrics — '+esc(s.title),[{ic:'💾',t:'Save lyrics',fn:()=>{const v=$('#lyrT').value.trim();if(!v){delete S.lyr[s.id];SV('lyr',S.lyr);renderLyr();return toast('Lyrics removed')}const plain=!parseLRC(v).length;S.lyr[s.id]=v;SV('lyr',S.lyr);renderLyr();showLyr(true);toast(plain?'Lyrics saved ✅ They move by themselves. If off, use Earlier / Later or Tap sync':'Lyrics saved ✅')}}],w)}
 async function fetchLyr(s,force){if(!s||!navigator.onLine){force&&toast('Connect to the internet to find lyrics');return}if(S.lyr[s.id]&&!force)return;if(TRIED[s.id]&&!force)return;TRIED[s.id]=1;
  try{const un=s.artist==='Unknown artist',q=new URLSearchParams({track_name:s.title,artist_name:un?'':s.artist});if(s.dur)q.set('duration',Math.round(s.dur));
   let r=await fetch('https://lrclib.net/api/get?'+q),j=r.ok?await r.json():null;
   if(!j){r=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent((un?'':s.artist+' ')+s.title));const a=r.ok?await r.json():[];j=a[0]}
   const t=j&&(j.syncedLyrics||j.plainLyrics);if(t){S.lyr[s.id]=t;SV('lyr',S.lyr);if(cur()?.id===s.id)renderLyr();force&&toast('Lyrics found 🎤')}else force&&toast('No lyrics found for this song')}catch(e){force&&toast('Could not reach the lyrics service')}}
-function showLyr(v){LY.on=v;$('#lyr').classList.toggle('on',v);$('#fCv').classList.toggle('off',v);$('#bLy').classList.toggle('on-ac',v)}
+function showLyr(v){LY.on=v;$('#stage').classList.toggle('ly',v);$('#lyr').classList.toggle('on',v);$('#fCv').classList.toggle('off',v);$('#bLy').classList.toggle('on-ac',v)}
 const toggleLyr=()=>showLyr(!LY.on);
-function lyrTick(){if(!LY.lines.length)return;const t=au.currentTime+.25;let i=-1;for(let k=0;k<LY.lines.length;k++){if(LY.lines[k].t<=t)i=k;else break}
+function lyrTick(){if(!LY.lines.length)return;const t=au.currentTime+.25-lyrOff();let i=-1;for(let k=0;k<LY.lines.length;k++){if(LY.lines[k].t<=t)i=k;else break}
  if(i!==LY.i){LY.i=i;const ps=$('#lyr').querySelectorAll('p');ps.forEach((p,k)=>p.classList.toggle('cu',k===i));if(LY.on&&ps[i])ps[i].scrollIntoView({block:'center',behavior:'smooth'})}}
 
 /* ---------- player ---------- */
@@ -491,6 +543,7 @@ async function load(){const s=cur();if(!s)return;const my=++LT;
  if('mediaSession'in navigator){const m=navigator.mediaSession,a=artURL(s);m.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album||'LB Music',artwork:a?[{src:a,sizes:'320x320',type:'image/jpeg'}]:[]});
   m.setActionHandler('play',toggle);m.setActionHandler('pause',toggle);m.setActionHandler('nexttrack',next);m.setActionHandler('previoustrack',prev);
   try{m.setActionHandler('seekto',e=>{au.currentTime=e.seekTime});m.setActionHandler('seekbackward',()=>au.currentTime-=10);m.setActionHandler('seekforward',()=>au.currentTime+=10)}catch(e){}}}
+[aL,aO].forEach(a=>a.addEventListener('loadedmetadata',()=>{if(a===au&&cur()&&!LY.lines.length&&S.lyr[cur().id])renderLyr()}));
 function toggle(){const s=cur();if(!s)return;if(!au.src||au.dataset.id!==s.id){load();return}ctx&&ctx.resume();au.paused?au.play():au.pause()}
 function pickNext(dir){if(!S.q.length)return;if(S.set.shuf&&S.q.length>1){let n;do{n=Math.floor(Math.random()*S.q.length)}while(n===S.qi);S.qi=n}else S.qi=(S.qi+dir+S.q.length)%S.q.length;load()}
 const next=()=>pickNext(1),prev=()=>{if(au.currentTime>4){au.currentTime=0;return}pickNext(-1)};
