@@ -377,7 +377,7 @@ function row(s,list,i){const d=document.createElement('div');d.className='row'+(
  const fv=d.querySelector('.fv');if(fv)fv.onclick=e=>{e.stopPropagation();toggleFav(s.id)};
  const sv=d.querySelector('.sv');if(sv)sv.onclick=e=>{e.stopPropagation();saveOnline(s)};
  d.querySelector('.mo').onclick=e=>{e.stopPropagation();songMenu(s)};return d}
-function fill(box,list,lim=150){box.innerHTML='';list.slice(0,lim).forEach((s,i)=>box.append(row(s,list,i)));
+function fill(box,list,lim=1e9){box.innerHTML='';list.slice(0,lim).forEach((s,i)=>box.append(row(s,list,i)));
  if(list.length>lim){const b=document.createElement('button');b.className='more';b.style.cssText='width:100%;padding:12px;margin-top:8px';b.textContent='Show all '+list.length;b.onclick=()=>fill(box,list,1e9);box.append(b)}}
 const empty=t=>`<div class="empty">${t}</div>`;
 const artists=()=>{const m={};S.songs.forEach(s=>(m[s.artist]=m[s.artist]||[]).push(s));return Object.entries(m).map(([n,l])=>({n,l})).sort((a,b)=>b.l.length-a.l.length)};
@@ -733,5 +733,6 @@ let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)h
 <script src="lb-instruments.js"></script>
 <script src="lb-hub.js"></script>
 <script src="lb-look.js"></script>
+<script src="lb-select.js"></script>
 </body>
 </html>
