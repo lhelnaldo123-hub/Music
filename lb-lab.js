@@ -108,7 +108,7 @@ function openVid(v,keep){try{au.pause()}catch(e){}VCUR=v;VLY=[];VLI=-1;
  $('#vF').innerHTML=`<iframe id="vIf" src="https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&enablejsapi=1${org}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
  const f=$('#vIf');f.onload=()=>{let n=0;clearInterval(VL);VL=setInterval(()=>{try{f.contentWindow.postMessage(JSON.stringify({event:'listening',id:1,channel:'widget'}),'*')}catch(e){}if(++n>30)clearInterval(VL)},500)};
  vLyr(false);
- if(keep){VPLAYED.add(v.id);renderRel()}else{VPLAYED=new Set([v.id]);VREL=[];loadRel(v)}
+ if(keep){VPLAYED.add(v.id);renderRel();if(VREL.filter(x=>!VPLAYED.has(x.id)).length<8)extendRel(v)}else{VPLAYED=new Set([v.id]);VREL=[];loadRel(v)}
  showTab('rel')}
 function closeVid(){VRT++;$('#vid').classList.remove('on');$('#vF').innerHTML='';clearInterval(VL)}
 $('#vX').onclick=closeVid;
@@ -132,7 +132,21 @@ function renderRel(){const b=$('#vRel');
  if(!VREL.length){b.innerHTML='<div class="empty">No related songs found right now.<br>Try again in a moment.</div>';return}
  b.innerHTML='<p class="mut" style="margin:2px 0 6px">Similar songs · tap one to play</p>'+VREL.map((v,i)=>`<div class="row${VPLAYED.has(v.id)?' done':''}${VCUR&&VCUR.id===v.id?' now':''}" data-i="${i}"><div class="cv" style="background-image:url(${thumb(v.id)});width:92px;height:52px"></div><div class="si"><b>${E(v.title)}</b><small>${E(v.by)}${v.dur?' · '+fm(v.dur):''}</small></div><button class="ib">▶</button></div>`).join('');
  b.querySelectorAll('.row').forEach(x=>x.onclick=()=>openVid(VREL[x.dataset.i],true))}
-function nextVid(){const n=VREL.find(x=>!VPLAYED.has(x.id));if(!n){toast('No more related songs');return}openVid(n,true)}
+/* endless related: every video we move to adds ITS related songs to the list; if everything was played, the list starts over */
+let VEXT=false;
+async function extendRel(v){if(VEXT||!v||!navigator.onLine)return 0;VEXT=true;let add=0;
+ try{const g=guess(v),q=(g.a&&g.a.length>1?g.a:g.t)||v.title;
+  const [r1,r2]=await Promise.allSettled([relatedOf(v.id),vsearch(q)]);
+  const have=new Set([...VREL.map(x=>x.id),...(VCUR?[VCUR.id]:[])]);
+  [r1,r2].forEach(r=>{if(r.status==='fulfilled'&&Array.isArray(r.value))r.value.forEach(x=>{if(x&&x.id&&!have.has(x.id)){have.add(x.id);VREL.push(x);add++}})});
+  if(VREL.length>200){const keep=VREL.filter(x=>!VPLAYED.has(x.id)||(VCUR&&VCUR.id===x.id));VREL=[...VREL.filter(x=>VPLAYED.has(x.id)).slice(-40),...keep].slice(-200)}
+  if(add)renderRel()}catch(e){}
+ VEXT=false;return add}
+async function nextVid(){let n=VREL.find(x=>!VPLAYED.has(x.id));
+ if(!n){toast('Finding more songs…');await extendRel(VCUR);n=VREL.find(x=>!VPLAYED.has(x.id))}
+ if(!n&&VREL.length){const cid=VCUR&&VCUR.id;VPLAYED=new Set(cid?[cid]:[]);n=VREL.find(x=>x.id!==cid)}   /* everything played: start the list again */
+ if(!n){toast('No related songs found right now. Check your internet');return}
+ openVid(n,true)}
 function showTab(t){$('#vRel').style.display=t==='rel'?'':'none';$('#vLy').style.display=t==='ly'?'':'none';
  document.querySelectorAll('#vTabs [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
  if(t==='ly'){const c=$('#vLy').querySelector('p.cu');if(c)c.scrollIntoView({block:'center'})}}
@@ -265,7 +279,8 @@ async function ensureBeat(p){const B=p.beat;if(B.kind==='ext')await loadExt(B,tr
 async function takeBuf(id){if(TB[id])return TB[id];const r=await kvGet('take_'+id);if(!r)return null;return TB[id]=await dec(await r.blob.arrayBuffer())}
 async function guideBuf(i){await ensureBeat(P);const sec=P.sections[i],s0=secStart(P,i),k=JSON.stringify([P.beat,P.bg,sec.type,sec.bars,P.beat.kind==='ext'?s0:0,sec.mix||'full',P.beat.kind==='ext'?beatOffs(P)[i]:0,sec.x||0,sec.at||0,P.vol.beat,isLite()]);
  if(GUIDE.has(k))return GUIDE.get(k);const b=await renderWin(P,s0,s0+sec.bars*240/P.beat.bpm);if(GUIDE.size>(sec.bars>32?1:8))GUIDE.clear();GUIDE.set(k,b);return b}
-function playBuf(buf){stopL();const c=lc(),s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.start();LP=[s];s.onended=()=>{if(LP[0]===s){LP=[];mpHide()}};mpShow(1,'🎧 Beat preview')}
+async function playBuf(buf,label){stopL();const c=lc();if(c.state!=='running'){try{await Promise.race([c.resume(),sleep(1200)])}catch(e){}}stopL();
+ const s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.start();LP=[s];s.onended=()=>{if(LP[0]===s){LP=[];mpHide()}};mpShow(1,label||'🎧 Song preview')}
 function listenTake(guide,vb,off){stopL();const c=lc(),b=c.createBufferSource();b.buffer=guide;b.connect(c.destination);const v=c.createBufferSource();v.buffer=vb;const g=c.createGain();g.gain.value=1.3;v.connect(g);g.connect(c.destination);const t=c.currentTime+.1;b.start(t);v.start(t,Math.min(off,vb.duration-.01));LP=[b,v];let n=2;[b,v].forEach(x=>x.onended=()=>{if(LP.includes(x)&&--n<=0){LP=[];mpHide()}});mpShow(1,'🎧 Part preview')}
 
 /* ---- vocal studio chain + final mix ---- */
@@ -489,12 +504,12 @@ function renderLab(){if(BUSY)return;fixP(P);const r=$('#lab');
   <div class="fx"><span>Mic sync</span><input type="range" data-f="sy" min="0" max="400" step="10" value="${P.sync}"><b>${P.sync}ms</b></div>
   <p class="mut">If your voice sounds late against the beat, raise Mic sync (Bluetooth needs more).</p></div>
  ${window.LBVOICE?(()=>{const V=LBVOICE,cur=V.get(P.vc),gs=['Nicer sound','Girl voices','Man voices','Special'];
-  return`<div class="lc"><b>🎤 Voice styles</b><p class="mut" style="margin:6px 0">Change how your voice sounds: a girl, a deep man, a raspy ballad singer, or just cleaner and nicer. Your words and timing stay the same. Pick one, then tap Hear my voice. It changes the sound of YOUR voice. It is not a copy of any real singer.</p><div class="chips" style="margin:8px 0 0"><button class="chip${!cur?' on':''}" data-a="vc" data-v="off">Off</button></div>${gs.map(g=>`<div class="mut" style="margin:10px 0 2px;font-size:12px">${g}</div><div class="chips">${V.LIST.filter(x=>x.g===g).map(x=>`<button class="chip${P.vc===x.id?' on':''}" data-a="vc" data-v="${x.id}">${x.e} ${x.l}</button>`).join('')}</div>`).join('')}${cur?`<p class="mut" style="margin:10px 0 0"><b>${cur.e} ${cur.l}</b> – ${cur.d}</p>`:''}<button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (15s)</button></div>`})():''}
- <div class="lc"><b>🎭 Voice pitch</b><p class="mut" style="margin:6px 0">Still your voice, just deeper (bass) or higher (girl, chipmunk). Pick one, or pull the slider.</p><div class="chips" style="margin:8px 0">${[[-6,'Deep bass'],[-3,'Deeper'],[0,'Normal'],[3,'Higher'],[5,'Girl'],[8,'Chipmunk']].map(([v,l])=>`<button class="chip${(P.vp||0)===v?' on':''}" data-a="vp" data-v="${v}">${l}</button>`).join('')}</div><div style="display:flex;align-items:center;gap:8px"><input type="range" data-f="vp" min="-12" max="12" step="1" value="${P.vp||0}" style="flex:1;min-width:0"><b style="width:56px;text-align:right;font-size:12px">${(P.vp||0)>0?'+':''}${P.vp||0} st</b></div><button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (15s)</button></div>
+  return`<div class="lc"><b>🎤 Voice styles</b><p class="mut" style="margin:6px 0">Change how your voice sounds: a girl, a deep man, a raspy ballad singer, or just cleaner and nicer. Your words and timing stay the same. Pick one, then tap Hear my voice. It changes the sound of YOUR voice. It is not a copy of any real singer.</p><div class="chips" style="margin:8px 0 0"><button class="chip${!cur?' on':''}" data-a="vc" data-v="off">Off</button></div>${gs.map(g=>`<div class="mut" style="margin:10px 0 2px;font-size:12px">${g}</div><div class="chips">${V.LIST.filter(x=>x.g===g).map(x=>`<button class="chip${P.vc===x.id?' on':''}" data-a="vc" data-v="${x.id}">${x.e} ${x.l}</button>`).join('')}</div>`).join('')}${cur?`<p class="mut" style="margin:10px 0 0"><b>${cur.e} ${cur.l}</b> – ${cur.d}</p>`:''}${vplChips()}<button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (${vplTxt()})</button></div>`})():''}
+ <div class="lc"><b>🎭 Voice pitch</b><p class="mut" style="margin:6px 0">Still your voice, just deeper (bass) or higher (girl, chipmunk). Use it alone, or with a voice style above: then it is extra pitch added on top of the style.</p><div class="chips" style="margin:8px 0">${[[-6,'Deep bass'],[-3,'Deeper'],[0,'Normal'],[3,'Higher'],[5,'Girl'],[8,'Chipmunk']].map(([v,l])=>`<button class="chip${(P.vp||0)===v?' on':''}" data-a="vp" data-v="${v}">${l}</button>`).join('')}</div><div style="display:flex;align-items:center;gap:8px"><input type="range" data-f="vp" min="-12" max="12" step="1" value="${P.vp||0}" style="flex:1;min-width:0"><b style="width:56px;text-align:right;font-size:12px">${(P.vp||0)>0?'+':''}${P.vp||0} st</b></div>${vplChips()}<button class="lbtn" data-a="vpPrev" style="margin-top:10px">▶ Hear my voice (${vplTxt()})</button></div>
  <div class="lc"><b>🎤 Voice tuning (auto-tune)</b><p class="mut" style="margin:6px 0">Pulls your voice into the song's key (${KEYS[B.key||0]} ${B.mode==='M'?'major':'minor'} — change it above). Natural fixes only off notes and keeps your style. Studio is firmer. Hard is the famous robotic auto-tune sound.</p><div class="chips" style="margin:10px 0 0">${[[0,'Off'],[.5,'Natural'],[.8,'Studio'],[1,'Hard']].map(([v,l])=>`<button class="chip${(P.tune||0)===v?' on':''}" data-a="tune" data-v="${v}">${l}</button>`).join('')}</div></div>
   <div class="lc"><b>✨ Mastering</b><p class="mut" style="margin:6px 0">Makes the finished song louder, clearer and ready to share. Or pick your genre for a starting point.</p><div class="chips" style="margin:10px 0 0">${[['off','Off'],['clean','Clean'],['warm','Warm'],['pro','Pro'],['loud','Loud']].map(([v,l])=>`<button class="chip${(P.master||'clean')===v?' on':''}" data-a="mas" data-v="${v}">${l}</button>`).join('')}</div>${window.LBMS&&LBMS.GENRES?`<div class="chips" style="margin:8px 0 0">${Object.keys(LBMS.GENRES).map(k=>`<button class="chip${P.master==='g:'+k?' on':''}" data-a="mas" data-v="g:${k}">${LBMS.GENRES[k][0]}</button>`).join('')}</div>`:''}</div>
   <label class="mut" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" data-lite ${isLite()?'checked':''}> ⚡ Lite mode – much faster song making + smaller file (for old phones). Mastering uses a quick version.</label>
- <button class="lbtn" data-a="prev" style="width:100%;padding:14px;margin-bottom:10px">▶ Preview with my settings (about 15-20s)</button>
+ <button class="lbtn" data-a="prev" style="width:100%;padding:14px;margin-bottom:10px">▶ Preview with my settings (${vplTxt()})</button>${vplChips()}
  <button class="lbtn pr" data-a="create" style="width:100%;padding:16px;font-size:16px">🎶 Create my song</button>
  ${RES?`<div class="lc"><b>🎉 Your song is ready</b><div class="mut" id="mp3st" style="margin-top:6px">${RES.st||''}</div>${RES.cmp?`<div class="lrow"><button class="lbtn" data-a="cmpA">▶ Before mastering (20s)</button><button class="lbtn" data-a="cmpB">▶ After mastering (20s)</button></div>`:''}<audio controls src="${RES.url}" style="width:100%;margin-top:10px"></audio><div class="lrow"><button class="lbtn pr" data-a="resAdd">➕ Add to my music</button><button class="lbtn" data-a="resDl">⬇ Download</button><button class="lbtn" data-a="resSh">📤 Share</button></div><div class="lrow"><button class="lbtn" data-a="resX">✖ Close</button><button class="lbtn" data-a="new">🆕 New song</button></div></div>`:''}`}
 function setField(t){const f=t.dataset.f,i=+t.dataset.i,v=t.value;if(!P)return;
@@ -526,18 +541,21 @@ async function act(a,i,v){i=+i;
  else if(a==='prev')await previewMix();
  else if(a==='vp'){P.vp=+v;save();renderLab()}
  else if(a==='vc'){P.vc=v==='off'?'':v;const c=window.LBVOICE&&LBVOICE.get(P.vc);if(c&&c.fx&&FX[c.fx]){P.fx=c.fx;delete P.fxo}P.vp=0;save();renderLab()}
- else if(a==='vpPrev'){const sec=P.sections.find(x=>tkOf(x));if(!sec)return toast('Record a part first 🎤');toast('Preparing preview…');
-  try{const tk=tkOf(sec),b=await takeBuf(tk.id);if(!b)return toast('Could not load your recording');
-   const sr=b.sampleRate,i0=Math.floor(Math.min(tk.lead||0,Math.max(0,b.duration-1))*sr),n=Math.min(Math.floor(15*sr),b.length-i0),c=lc().createBuffer(b.numberOfChannels,n,sr);
+ else if(a==='vplen'){SV('vplen',+v);renderLab()}
+ else if(a==='vpPrev'){if(VPBUSY)return;const sec=P.sections.find(x=>tkOf(x));if(!sec)return toast('Record a part first 🎤');
+  VPBUSY=true;const bt=[...document.querySelectorAll('[data-a="vpPrev"]')],txt='▶ Hear my voice ('+vplTxt()+')',set=t=>bt.forEach(x=>{x.textContent=t;x.disabled=t!==txt});set('⏳ Preparing… 0%');
+  try{const tk=tkOf(sec),b=await takeBuf(tk.id);if(!b)throw new Error('Could not load your recording');
+   const sr=b.sampleRate,L=Math.min(VPL()||180,180),i0=Math.floor(Math.min(tk.lead||0,Math.max(0,b.duration-1))*sr),n=Math.max(1,Math.min(Math.floor(L*sr),b.length-i0)),c=lc().createBuffer(b.numberOfChannels,n,sr);
    for(let k=0;k<b.numberOfChannels;k++)c.copyToChannel(b.getChannelData(k).slice(i0,i0+n),k);
-   const o=await voiceBuf(c),g=takeGain(o);for(let k=0;k<o.numberOfChannels;k++){const d=o.getChannelData(k);for(let i=0;i<d.length;i++)d[i]*=g}
-   playBuf(o)}catch(e){console.error(e);toast('Preview failed')}}
+   const o=await voiceBuf(c,f=>set('⏳ Preparing… '+Math.round(f*100)+'%'));fitPrev(o,takeGain(o));
+   await playBuf(o,'🎤 Voice preview')}catch(e){console.error(e);toast('Preview failed: '+((e&&e.message)||'try again'))}
+  VPBUSY=false;set(txt)}
  else if(a==='auto'){P.auto=v==='1';save();renderLab()}
  else if(a==='mas'){P.master=v;save();renderLab()}
  else if(a==='punch')punchSheet(i);
  else if(a==='bk'){if((P.sections[i].bk||[]).length>=3)toast('Up to 3 backing vocals per part');else record(i,{layer:1})}
  else if(a==='delbk'){const sc=P.sections[i],b=(sc.bk||[])[+v];if(b){await kvDel('take_'+b.id);delete TB[b.id];sc.bk.splice(+v,1);save();renderLab()}}
- else if(a==='cmpA'&&RES&&RES.cmp)playBuf(RES.cmp.a);else if(a==='cmpB'&&RES&&RES.cmp)playBuf(RES.cmp.b);
+ else if(a==='cmpA'&&RES&&RES.cmp)playBuf(RES.cmp.a,'🎧 Before mastering');else if(a==='cmpB'&&RES&&RES.cmp)playBuf(RES.cmp.b,'🎧 After mastering');
  else if(a==='bp'){const sc=P.sections[i];sc.bp=(sc.bp||0)+ +v;save();renderLab()}
  else if(a==='brs'){const sc=P.sections[i];sc.rs=!sc.rs;save();renderLab()}
  else if(a==='bpr'){const sc=P.sections[i];sc.bp=0;sc.rs=false;sc.at=null;save();renderLab()}
@@ -711,10 +729,19 @@ async function shiftBuf(b,semi,onProg){
 /* auto level: how much to lift / lower a recording so every voice sits at a normal level */
 function takeGain(b){const d=b.getChannelData(0);let s=0,c=0;for(let i=0;i<d.length;i+=3){const v=d[i];if(v>.02||v<-.02){s+=v*v;c++}}
  if(c<2000)return 1;return Math.max(.4,Math.min(4,.13/Math.sqrt(s/c)))}
+/* preview length (15s / 30s / 60s / Full) shared by 'Hear my voice' and 'Preview with my settings' */
+const VPL=()=>{const v=LS('vplen',30);return[0,15,30,60].includes(v)?v:30};
+const vplTxt=()=>VPL()?VPL()+'s':'full';
+const vplChips=()=>`<div class="chips" style="margin:10px 0 0"><span class="mut" style="align-self:center;font-size:12px">Preview length</span>${[[15,'15s'],[30,'30s'],[60,'60s'],[0,'Full']].map(([v,l])=>`<button class="chip${VPL()===v?' on':''}" data-a="vplen" data-v="${v}">${l}</button>`).join('')}</div>`;
+let VPBUSY=false;
+/* lift quiet voices but never past a safe peak (no clipping = no crackle), with tiny fades so there is no click */
+function fitPrev(o,g){let pk=0;for(let k=0;k<o.numberOfChannels;k++){const d=o.getChannelData(k);for(let i=0;i<d.length;i++){const v=Math.abs(d[i]);if(v>pk)pk=v}}
+ if(pk*g>.9)g=.9/Math.max(pk,1e-6);const f=Math.min(Math.round(o.sampleRate*.02),o.length>>1);
+ for(let k=0;k<o.numberOfChannels;k++){const d=o.getChannelData(k);for(let i=0;i<d.length;i++)d[i]*=g;for(let i=0;i<f;i++){const w=i/f;d[i]*=w;d[d.length-1-i]*=w}}}
 /* quick preview: the first recorded part (up to 8 bars) with beat, voice pitch, tuning, studio effect, auto mix and mastering */
 async function previewMix(){const s0=P.sections.find(x=>tkOf(x));if(!s0)return toast('Record a part first 🎤');
  stopL();toast('Making a short preview…');
- try{await ensureBeat(P);const sec=Object.assign({},s0,{bars:Math.min(s0.bars,8)}),bar=240/P.beat.bpm,sy=(P.sync||0)/1000,tk=tkOf(sec),ts=[tk,...(sec.bk||[])].filter(Boolean);
+ try{await ensureBeat(P);const bar=240/P.beat.bpm,L=VPL(),sec=Object.assign({},s0,{bars:Math.max(2,Math.min(s0.bars,L?Math.ceil(L/bar):s0.bars))}),sy=(P.sync||0)/1000,tk=tkOf(sec),ts=[tk,...(sec.bk||[])].filter(Boolean);
   TUN={};
   for(const t of ts){if(!TB[t.id])await takeBuf(t.id);const b=TB[t.id];if(!b)continue;
    const sr=b.sampleRate,n=Math.min(b.length,Math.ceil((t.lead+sy+sec.bars*bar+2)*sr)),c=lc().createBuffer(b.numberOfChannels,n,sr);
@@ -725,7 +752,7 @@ async function previewMix(){const s0=P.sections.find(x=>tkOf(x));if(!s0)return t
   if(P.auto!==false){const tg={};for(const t of ts){const b=VB(t.id);if(b)tg[t.id]=takeGain(b)}p2=Object.assign(p2,{vol:{beat:72,voc:110,bk:55},tg})}
   let buf=await mixProject(p2);TUN={};
   if(P.master&&P.master!=='off')buf=await masterBuf(buf,P.master);
-  playBuf(buf)}catch(e){console.error(e);TUN={};toast('Preview failed')}}
+  playBuf(buf,'🎧 Song preview')}catch(e){console.error(e);TUN={};toast('Preview failed')}}
 async function create(){fixP(P);if(!P.sections.some(s=>tkOf(s)))return toast('Record at least one part first 🎤');
  stopL();BUSY=true;$('#busy').classList.add('on');const msg=$('#bMsg'),bar=$('#bBar');
  const set=(t,f)=>{const v=Math.max(0,Math.min(100,Math.round(f*100)));msg.textContent=t+' '+v+'%';bar.style.width=v+'%'};
