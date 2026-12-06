@@ -18,18 +18,24 @@ st.textContent=
 '.row.sel{background:color-mix(in srgb,var(--ac,#1de9c6) 16%,transparent);border-radius:14px}'+
 '.row.sel .chk{background:var(--ac,#1de9c6);border-color:var(--ac,#1de9c6);color:#04201c}'+
 '#lbsTop,#lbsBar{position:fixed;left:0;right:0;z-index:45;display:none}'+
-'#lbsTop{top:0;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;align-items:center;gap:10px;background:var(--pill,rgba(26,30,37,.95));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom:1px solid var(--pillb,rgba(255,255,255,.09));transform:translateY(-100%);transition:transform .22s}'+
+'#lbsTop{top:0;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;align-items:center;gap:10px;background:#1a1e25;color:#fff;border-bottom:1px solid rgba(255,255,255,.09);transform:translateY(-100%);transition:transform .22s}'+
 '#lbsTop b{flex:1;font-size:16px}'+
 '#lbsTop button{padding:8px 14px;border-radius:18px;font-weight:700;font-size:13px;background:rgba(255,255,255,.1);color:inherit}'+
 '#lbsTop .x{width:38px;height:38px;padding:0;font-size:18px;border-radius:50%}'+
-'#lbsBar{bottom:0;max-width:640px;margin:0 auto;padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));background:var(--pill,rgba(26,30,37,.96));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--pillb,rgba(255,255,255,.09));border-radius:24px 24px 0 0;box-shadow:var(--pills,0 -8px 28px rgba(0,0,0,.45));overflow-x:auto;scrollbar-width:none;justify-content:space-around;gap:2px;transform:translateY(110%);transition:transform .22s}'+
+'#lbsBar{bottom:0;max-width:640px;margin:0 auto;padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));background:#1a1e25;color:#fff;border:1px solid rgba(255,255,255,.09);border-radius:24px 24px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.45);overflow-x:auto;scrollbar-width:none;justify-content:space-around;gap:2px;transform:translateY(110%);transition:transform .22s}'+
 '#lbsBar button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px;border-radius:14px;font-size:10.5px;font-weight:600;color:inherit}'+
 '#lbsBar button span{font-size:21px;line-height:1}'+
 '#lbsBar button:active{background:rgba(255,255,255,.12)}'+
 '#lbsBar button.dng{color:#ff6b6b}'+
 'body.lbselmode #lbsTop,body.lbselmode #lbsBar{display:flex}'+
 'body.lbselmode.lbsin #lbsTop,body.lbselmode.lbsin #lbsBar{transform:none}'+
-'body.lbselmode #nav,body.lbselmode #mini{visibility:hidden}';
+'body.lbselmode #nav,body.lbselmode #mini{visibility:hidden}'+
+/* Clean white look: light bars with dark text */
+'html.lb-clean #lbsTop,html.lb-clean #lbsBar{background:#fff;color:#1a1d24;border-color:rgba(0,0,0,.1)}'+
+'html.lb-clean #lbsTop{box-shadow:0 6px 24px rgba(0,0,0,.16)}html.lb-clean #lbsBar{box-shadow:0 -6px 24px rgba(0,0,0,.16)}'+
+'html.lb-clean #lbsTop button{background:rgba(0,0,0,.07);color:#1a1d24}'+
+'html.lb-clean #lbsBar button{color:#1a1d24}html.lb-clean #lbsBar button:active{background:rgba(0,0,0,.08)}html.lb-clean #lbsBar button.dng{color:#e5383b}'+
+'html.lb-clean .row .chk{border-color:rgba(60,70,90,.55)}';
 (document.head||document.documentElement).appendChild(st);
 
 var top=document.createElement('div');top.id='lbsTop';
