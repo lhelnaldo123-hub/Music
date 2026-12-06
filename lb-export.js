@@ -43,7 +43,7 @@ async function share(blob,name){const f=new File([blob],name,{type:blob.type});
 
 /* ---------------- export a song ---------------- */
 async function decodeSong(s){
- const r=await tx('blobs','readonly',b=>b.get(s.id));if(!r||!r.blob)throw new Error('noblob');
+ const r=await blobGet(s.id);if(!r||!r.blob)throw new Error('noblob');
  const ac=new AC(),ab=await r.blob.arrayBuffer();
  try{return{buf:await new Promise((res,rej)=>{const p=ac.decodeAudioData(ab,res,rej);p&&p.then&&p.then(res,rej)}),blob:r.blob}}finally{ac.close&&ac.close()}}
 
@@ -92,7 +92,7 @@ async function backup(){
   const parts=['{"app":"LB Music","v":1,"date":'+Date.now()+',"data":'+JSON.stringify(data)+',"songs":['];let first=true,cnt=0;
   if(X.mine){const list=S.songs.filter(mine);
    for(let i=0;i<list.length;i++){const s=list[i];prog(.1+.85*i/Math.max(1,list.length),'Packing '+(i+1)+' of '+list.length+'…');
-    const r=await tx('blobs','readonly',b=>b.get(s.id));if(!r||!r.blob)continue;
+    const r=await blobGet(s.id);if(!r||!r.blob)continue;
     const meta={name:s.name,title:s.title,artist:s.artist,album:s.album,type:r.blob.type||'audio/wav'};
     parts.push((first?'':',')+JSON.stringify({m:meta,b:await toB64(r.blob)}));first=false;cnt++;await sleep(0)}}
   parts.push(']}');const blob=new Blob(parts,{type:'application/json'}),nm='LB-Music-backup-'+new Date().toISOString().slice(0,10)+'.lbbackup';
